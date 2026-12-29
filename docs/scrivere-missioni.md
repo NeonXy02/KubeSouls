@@ -123,7 +123,7 @@ spec:
 ```
 
 `budget` è la somma dei limiti di tutto ciò che crei. Deve bastare per i tuoi
-manifest e stare nella quota dell'arena, 1250m di CPU e 1536Mi di memoria. Se non
+manifest e stare nella quota dell'arena, 1125m di CPU e 1408Mi di memoria. Se non
 torna, il test fallisce.
 
 ### 3. La soluzione
@@ -167,6 +167,7 @@ valida deve passare: prova anche a ripararla in un altro modo.
 | `podsReady` | `selector`, `min` | Almeno `min` pod sono pronti |
 | `rolloutComplete` | `deployment`, `min` | Gira solo l'ultima versione, con almeno `min` copie |
 | `endpointsReady` | `service`, `min` | Il Service ha almeno `min` endpoint pronti |
+| `serviceRoutes` | `service`, `selector`, `targetPort`, `min` | Il Service manda il traffico ad almeno `min` pod con quelle label. `targetPort` è facoltativo |
 | `httpGet` | `service`, `port`, `expectStatus`, `path` | Il Service risponde con quel codice. `path` è facoltativo |
 | `jobComplete` | `selector` | Almeno un Job è finito bene |
 | `claimBound` | `claim` | Il PVC ha il suo volume |
@@ -186,6 +187,59 @@ L'ID contiene `-boss-` e la missione ha una sezione `boss`: l'error budget in
 secondi e le ondate. La prima ondata è la missione stessa. Ogni ondata successiva
 ha `setup` e `checks` propri, e arriva quando tutti i controlli precedenti passano.
 Un esempio è `w3-boss-it-was-dns`.
+
+## Gli incidenti per due
+
+Un incidente co-op è una missione come le altre, in `charts/kubesouls/coop/`. L'ID
+comincia con `coop-`, e al posto di `setup`, `checks`, `hints` e `solution` c'è la
+sezione `coop`:
+
+```yaml
+  coop:
+    errorBudgetSeconds: 480   # parte nell'ultima fase
+    phases:
+      - title: { it: "Prima dell'apertura", en: "Before the Opening" }
+        setup: [manifests/phase-1.yaml]
+        tasks:
+          - id: open-the-catalog
+            role: dev
+            title: { it: "Fai partire `catalog`", en: "Get `catalog` started" }
+            checks:
+              - { type: httpGet, service: catalog, port: 80, expectStatus: 200 }
+            hints:
+              - it: "Il pod aspetta una chiave che non c'è."
+                en: "The pod waits for a key that is not there."
+            solution: solutions/open-the-catalog.sh
+          - id: open-the-door
+            role: platform
+            # come sopra
+    goal:
+      title: { it: "`storefront` risponde 200 per 30 secondi", en: "`storefront` answers 200 for 30 seconds" }
+      checks:
+        - { type: httpGet, service: storefront, port: 80, expectStatus: 200 }
+      stableForSeconds: 30
+```
+
+- **Ogni fase ha almeno un compito per ruolo.** Il test lo verifica.
+- **Dev** modifica Pod, Deployment, StatefulSet, Job, ConfigMap e Secret. **Platform**
+  modifica Service, NetworkPolicy, RBAC, ServiceAccount, PVC, HPA e PodDisruptionBudget.
+- **Un compito si risolve con gli oggetti del suo ruolo**, e non con quelli dell'altro. Per
+  controllare un Service usa `serviceRoutes`: `endpointsReady` passerebbe anche se il Dev
+  cambiasse le label dei pod.
+- **Il `setup` di una fase può sostituire oggetti delle fasi prima.** Per simulare un rilascio
+  sbagliato metti l'annotazione `kubesouls.io/release` sul Deployment: diventa una
+  nuova revisione, e `kubectl rollout undo` funziona.
+- **L'obiettivo comune** si controlla nell'ultima fase, insieme ai suoi compiti.
+
+La prova vera richiede due installazioni, la seconda su `kubesouls-guest`:
+
+```bash
+hack/e2e-coop.py --only big-release
+```
+
+Un guasto On-Call entra anche nei turni per due se ha `role: dev` o `role: platform`. Se la
+soluzione normale tocca anche gli oggetti dell'altro ruolo, `duo` ne dà una per la coppia:
+`solve` è del ruolo del guasto, `then` dell'altro. Un esempio è `missing-service-account`.
 
 ## Regole di stile
 

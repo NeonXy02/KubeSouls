@@ -3,6 +3,7 @@ kind: Fault
 id: wrong-binding
 stage: access
 area: security
+role: platform
 conflicts:
   - with: missing-service-account
     because:

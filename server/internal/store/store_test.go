@@ -141,3 +141,32 @@ func TestUpgradeFromFirstRelease(t *testing.T) {
 		t.Fatal(a, err)
 	}
 }
+
+// A save of 0.7.0 keeps everything when the co-op mode arrives.
+func TestUpgradeFromBeforeCoop(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "k.db")
+	all := migrations
+	migrations = all[:4]
+	s, err := Open(path)
+	migrations = all
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		"UPDATE player SET millicores = 1234, xp = 987",
+		"INSERT INTO active_mission (id, mission_id, started_at, hints) VALUES (1, 'w1-m1', 1000, 2)",
+	} {
+		if _, err := s.db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.Close()
+	s = open(t, path)
+	p, err := s.Profile(t.Context())
+	if err != nil || p.Millicores != 1234 || p.XP != 987 || len(p.Coop) != 0 {
+		t.Fatalf("%+v %v", p, err)
+	}
+	if a, err := s.LoadActive(t.Context()); err != nil || a.MissionID != "w1-m1" || a.Hints != 2 {
+		t.Fatalf("%+v %v", a, err)
+	}
+}

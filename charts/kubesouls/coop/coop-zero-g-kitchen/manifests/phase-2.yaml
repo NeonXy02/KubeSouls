@@ -1,0 +1,123 @@
+# The CronJob of the preparations has a typo in its command. The permissions of the
+# chef went to an intern.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: prep
+spec:
+  schedule: "0 5 * * *"
+  jobTemplate:
+    metadata:
+      labels:
+        app: prep
+    spec:
+      backoffLimit: 0
+      template:
+        metadata:
+          labels:
+            app: prep
+        spec:
+          automountServiceAccountToken: false
+          terminationGracePeriodSeconds: 2
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: app
+              image: ${WORKLOAD_IMAGE}
+              imagePullPolicy: IfNotPresent
+              args: [taste]
+              env:
+                - name: TASK_SECONDS
+                  value: "3"
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: [ALL]
+              resources:
+                requests: { cpu: 25m, memory: 32Mi }
+                limits: { cpu: 100m, memory: 64Mi }
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: chef
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: head-count
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: chef-counts-heads
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: head-count
+subjects:
+  - kind: ServiceAccount
+    name: chef-intern
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: waiter
+spec:
+  selector:
+    app: waiter
+  ports:
+    - port: 80
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: waiter
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: waiter
+  template:
+    metadata:
+      labels:
+        app: waiter
+    spec:
+      serviceAccountName: chef
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 2
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: ${WORKLOAD_IMAGE}
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: UPSTREAM
+              value: "http://kitchen"
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            periodSeconds: 2
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests: { cpu: 25m, memory: 32Mi }
+            limits: { cpu: 100m, memory: 64Mi }

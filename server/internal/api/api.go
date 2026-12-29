@@ -21,15 +21,16 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
-	"k8s.io/client-go/tools/remotecommand"
 
 	"kubesouls/internal/cluster"
+	"kubesouls/internal/coop"
 	"kubesouls/internal/engine"
 	"kubesouls/internal/loot"
 	"kubesouls/internal/mission"
 	"kubesouls/internal/oncall"
 	"kubesouls/internal/shop"
 	"kubesouls/internal/store"
+	"kubesouls/internal/term"
 	"kubesouls/internal/trophy"
 )
 
@@ -38,9 +39,6 @@ const (
 	maxTerminals = 3
 )
 
-// Shell opens a terminal in the toolbox.
-type Shell func(ctx context.Context, env []string, stdin io.Reader, stdout io.Writer, sizes remotecommand.TerminalSizeQueue) error
-
 type Server struct {
 	Token          string
 	AllowedOrigins []string // extra origins, for an ingress that rewrites the host
@@ -48,7 +46,10 @@ type Server struct {
 	Store          *store.Store
 	World          func() cluster.World
 	Signals        func(context.Context) cluster.Signals
-	Shell          Shell
+	Shell          term.Shell
+	Toolbox        string // pod with the shell of the player
+	Host           *coop.Host
+	Guest          *coop.Guest
 	Static         fs.FS
 	Hub            *Hub
 
@@ -73,11 +74,16 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/oncall/offers", s.auth(s.offers))
 	mux.HandleFunc("POST /api/oncall/{code}/open", s.auth(s.openCode))
 	mux.HandleFunc("POST /api/oncall/{code}/remove", s.auth(s.removeShift))
+	s.coopRoutes(mux)
 	mux.HandleFunc("GET /api/missions", s.auth(s.missions))
 	mux.HandleFunc("GET /api/achievements", s.auth(func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, trophy.List()) }))
 	mux.HandleFunc("POST /api/missions/{id}/start", s.auth(func(w http.ResponseWriter, r *http.Request) {
 		if tz, err := strconv.Atoi(r.URL.Query().Get("tz")); err == nil {
 			s.Engine.SetClock(tz)
+		}
+		if s.Host.Active() || s.Guest.Active() {
+			reply(w, engine.ErrBusy)
+			return
 		}
 		reply(w, s.Engine.Start(r.PathValue("id")))
 	}))
@@ -198,7 +204,7 @@ func reply(w http.ResponseWriter, err error) {
 		w.WriteHeader(http.StatusAccepted)
 	case errors.Is(err, engine.ErrUnknown), errors.Is(err, oncall.ErrCode):
 		http.Error(w, err.Error(), http.StatusNotFound)
-	case errors.Is(err, engine.ErrBusy), errors.Is(err, engine.ErrNoHint), errors.Is(err, engine.ErrPower),
+	case errors.As(err, new(coop.Error)), errors.Is(err, engine.ErrBusy), errors.Is(err, engine.ErrNoHint), errors.Is(err, engine.ErrPower),
 		errors.Is(err, engine.ErrLocked), errors.Is(err, store.ErrOwned), errors.Is(err, store.ErrPoor),
 		errors.Is(err, store.ErrNoPack), errors.Is(err, errUnsolved):
 		http.Error(w, err.Error(), http.StatusConflict)
@@ -226,6 +232,7 @@ type missionView struct {
 	Debrief          *mission.Debrief `json:"debrief,omitempty"`
 	Docs             string           `json:"docs,omitempty"`
 	Shift            *shiftView       `json:"shift,omitempty"`
+	Coop             *coopView        `json:"coop,omitempty"`
 }
 
 // shiftView is what a player may know about a shift before the start.
@@ -240,6 +247,14 @@ type shiftView struct {
 	Lessons  []mission.Lesson `json:"lessons,omitempty"` // after the end
 }
 
+// coopView is what two players may know about a mission before the start.
+type coopView struct {
+	Phases  int           `json:"phases"`
+	Minutes int           `json:"minutes"` // the error budget of the last phase
+	Goal    mission.Text  `json:"goal"`
+	Result  *store.Result `json:"result,omitempty"`
+}
+
 func view(m *mission.Mission) missionView {
 	v := missionView{
 		ID: m.Metadata.ID, World: m.Metadata.World, Difficulty: m.Spec.Difficulty, Skills: m.Spec.Skills,
@@ -248,7 +263,10 @@ func view(m *mission.Mission) missionView {
 		Boss: m.Spec.Boss != nil && m.Shift == nil, HintCount: len(m.Spec.Hints),
 	}
 	if x := m.Shift; x != nil {
-		v.Shift = &shiftView{Code: x.Code, Services: x.Services, Areas: x.Areas, Faults: len(x.Lessons), Liars: x.Liars, Minutes: m.Spec.Boss.ErrorBudgetSeconds / 60}
+		v.Shift = &shiftView{Code: x.Code, Services: x.Services, Areas: x.Areas, Faults: len(x.Lessons), Liars: x.Liars, Minutes: int(m.ErrorBudget().Minutes())}
+	}
+	if x := m.Spec.Coop; x != nil {
+		v.Coop = &coopView{Phases: len(x.Phases), Minutes: x.ErrorBudgetSeconds / 60, Goal: x.Goal.Title}
 	}
 	return v
 }
@@ -433,7 +451,8 @@ type stateMessage struct {
 	World     cluster.World     `json:"world"`
 	Profile   store.Profile     `json:"profile"`
 	Signals   *cluster.Signals  `json:"signals,omitempty"` // for the Golden Signals HUD
-	Shift     *missionView      `json:"shift,omitempty"`   // the shift in play, which is not in the list of the missions
+	Shift     *missionView      `json:"shift,omitempty"`   // the shift or the co-op mission in play, which is not in the list of the missions
+	Coop      coopState         `json:"coop"`
 }
 
 func (s *Server) accept(w http.ResponseWriter, r *http.Request) (*websocket.Conn, error) {
@@ -450,7 +469,7 @@ func (s *Server) stateSocket(w http.ResponseWriter, r *http.Request) {
 	}
 	defer conn.CloseNow()
 	ctx := conn.CloseRead(r.Context())
-	changed, leave := s.Hub.join()
+	changed, leave := s.Hub.Join()
 	defer leave()
 	ping := time.NewTicker(30 * time.Second)
 	defer ping.Stop()
@@ -465,7 +484,7 @@ func (s *Server) stateSocket(w http.ResponseWriter, r *http.Request) {
 		case <-ctx.Done():
 			return
 		case <-hud.C:
-			if st, _ := s.Engine.State(); st.Phase != engine.PhaseActive || !s.Engine.Owns(shop.GoldenSignals) {
+			if st, _ := s.Engine.State(); s.Guest.Active() || st.Phase != engine.PhaseActive || !s.Engine.Owns(shop.GoldenSignals) {
 				goto wait
 			}
 		case <-ping.C:
@@ -484,21 +503,39 @@ func (s *Server) message(ctx context.Context) (stateMessage, error) {
 	p, err := s.Store.Profile(ctx)
 	m := stateMessage{Now: time.Now().UnixMilli(), World: s.World(), Profile: p}
 	m.Mission, m.Preflight = s.Engine.State()
-	if x := s.Engine.Shift(); x != nil {
-		v := view(x)
-		if m.Mission.Phase == engine.PhaseCompleted {
-			v.Shift.Lessons = x.Shift.Lessons
-		}
-		m.Shift = &v
+	if err != nil {
+		return m, err
 	}
+	away, err := s.coopMessage(ctx, &m) // away: the arena is the one of the host
+	m.Shift = s.playing(m.Mission, p)
 	if !p.Owns(shop.EventRadar) {
 		m.World = m.World.Quiet()
 	}
-	if p.Owns(shop.GoldenSignals) && m.Mission.Phase == engine.PhaseActive {
+	switch {
+	case !p.Owns(shop.GoldenSignals) || m.Mission.Phase != engine.PhaseActive:
+		m.Signals = nil
+	case !away:
 		sig := s.Signals(ctx)
 		m.Signals = &sig
 	}
 	return m, err
+}
+
+// playing describes the mission in play if it is not one of the campaign.
+func (s *Server) playing(st engine.State, p store.Profile) *missionView {
+	x := s.Engine.Find(st.MissionID)
+	if x == nil || (x.Shift == nil && x.Spec.Coop == nil) {
+		return nil
+	}
+	v := s.coopMission(x, p)
+	if st.Phase == engine.PhaseCompleted {
+		if x.Shift != nil {
+			v.Shift.Lessons = x.Shift.Lessons
+		} else {
+			v.Debrief, v.Docs = &x.Spec.Debrief, x.Spec.Docs
+		}
+	}
+	return &v
 }
 
 func (s *Server) sendState(ctx context.Context, conn *websocket.Conn) error {
@@ -534,7 +571,8 @@ func (h *Hub) Notify() {
 	}
 }
 
-func (h *Hub) join() (<-chan struct{}, func()) {
+// Join returns a channel that wakes up at every change, and how to stop.
+func (h *Hub) Join() (<-chan struct{}, func()) {
 	c := make(chan struct{}, 1)
 	h.mu.Lock()
 	h.clients[c] = true

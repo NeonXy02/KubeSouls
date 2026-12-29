@@ -3,6 +3,7 @@ kind: Fault
 id: impossible-node
 stage: schedule
 area: compute
+role: dev
 inject:
   deployment:
     - { op: add, path: "/spec/template/spec/nodeSelector", value: { cooling: liquid-nitrogen } }

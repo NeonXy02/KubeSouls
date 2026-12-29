@@ -1,0 +1,156 @@
+apiVersion: kubesouls/v1
+kind: Mission
+metadata:
+  id: coop-deep-radio
+  world: 4
+spec:
+  mode: live
+  difficulty: 3
+  skills: [serviceaccounts, secrets, memory, poddisruptionbudgets, networkpolicies]
+  estimatedMinutes: 16
+  budget:
+    limits: { cpu: 300m, memory: 192Mi }
+  title:
+    it: "Radio Fondale"
+    en: "Deep Sea Radio"
+  briefing:
+    it: "A undicimila metri di profondità trasmette l'unica radio che i calamari ascoltano davvero. `antenna` prende il segnale da `studio`, e `studio` lo prende da `mixer`. Stasera c'è la diretta, il DJ è già in cabina, e dall'altoparlante esce solo mare."
+    en: "Eleven thousand metres down broadcasts the only radio that squids actually listen to. `antenna` takes the signal from `studio`, and `studio` takes it from `mixer`. The live show is tonight, the DJ is already in the booth, and the speaker gives nothing but sea."
+  coop:
+    errorBudgetSeconds: 480   # only the last phase uses it
+    phases:
+      - title:
+          it: "Prova microfono"
+          en: "Mic Check"
+        setup: [manifests/phase-1.yaml]
+        tasks:
+          - id: studio-on-air
+            role: dev
+            title:
+              it: "Ferma i crash di `studio`"
+              en: "Stop the crashes of `studio`"
+            checks:
+              - { type: podsReady, selector: "app=studio", min: 1 }
+            hints:
+              - it: "`studio` parte e muore subito. Le sue ultime parole sono nei log."
+                en: "`studio` starts and dies at once. Its last words are in the logs."
+              - it: "`kubectl logs deployment/studio`: il programma suggerisce da solo il comando giusto."
+                en: "`kubectl logs deployment/studio`: the program itself suggests the right command."
+              - it: "In `kubectl edit deployment studio` cambia `args` da `sing` a `serve`."
+                en: "In `kubectl edit deployment studio` change `args` from `sing` to `serve`."
+            solution: solutions/studio-on-air.sh
+          - id: antenna-crew
+            role: platform
+            title:
+              it: "Recluta l'equipaggio di `antenna`, poi fatti dare una mano dal Dev"
+              en: "Hire the crew of `antenna`, then get a hand from the Dev"
+            checks:
+              - { type: podsReady, selector: "app=antenna", min: 1 }
+            hints:
+              - it: "`antenna` non ha nemmeno un pod. Chiedi il motivo al suo ReplicaSet, con `kubectl describe replicaset`."
+                en: "`antenna` does not have a single pod. Ask its ReplicaSet why, with `kubectl describe replicaset`."
+              - it: "Manca il ServiceAccount: `kubectl create serviceaccount antenna-crew`."
+                en: "The ServiceAccount is missing: `kubectl create serviceaccount antenna-crew`."
+              - it: "Il ReplicaSet riprova sempre più di rado. Il Dev può svegliarlo con `kubectl rollout restart deployment antenna`: chiediglielo."
+                en: "The ReplicaSet tries again less and less often. The Dev can wake it up with `kubectl rollout restart deployment antenna`: ask."
+            solution: solutions/antenna-crew.sh
+      - title:
+          it: "Cavi e parole d'ordine"
+          en: "Cables and Passwords"
+        setup: [manifests/phase-2.yaml]
+        tasks:
+          - id: mixer-login
+            role: dev
+            title:
+              it: "Trova a `mixer` la sua password"
+              en: "Find `mixer` its password"
+            checks:
+              - { type: httpGet, service: mixer, port: 80, expectStatus: 200 }
+            hints:
+              - it: "Il container di `mixer` non parte: `kubectl describe pod` nomina la chiave che manca."
+                en: "The container of `mixer` does not start: `kubectl describe pod` names the missing key."
+              - it: "`kubectl get secret mixer-login -o yaml` mostra la chiave che c'è davvero. Il valore è in base64, ma ti serve solo il nome."
+                en: "`kubectl get secret mixer-login -o yaml` shows the key that is really there. The value is in base64, but you only need the name."
+              - it: "In `kubectl edit deployment mixer` chiedi la chiave `password` al posto di `passphrase`."
+                en: "In `kubectl edit deployment mixer` ask for the key `password` instead of `passphrase`."
+            solution: solutions/mixer-login.sh
+          - id: mixer-maintenance
+            role: platform
+            title:
+              it: "Permetti la manutenzione di `mixer`"
+              en: "Allow the maintenance of `mixer`"
+            checks:
+              - { type: disruptionsAllowed, pdb: mixer, min: 1 }
+            hints:
+              - it: "`kubectl get pdb` ha una colonna che dice quanti pod si possono spostare: è a zero. Finché `mixer` non sta in piedi, resta a zero comunque."
+                en: "`kubectl get pdb` has a column that says how many pods may be moved: it is zero. Until `mixer` is up, it stays zero anyway."
+              - it: "Con una sola copia, `minAvailable: 1` vuol dire mai. Chi fa manutenzione resta ad aspettare per sempre."
+                en: "With a single copy, `minAvailable: 1` means never. Whoever does maintenance waits forever."
+              - it: "In `kubectl edit pdb mixer` porta `minAvailable` a 0."
+                en: "In `kubectl edit pdb mixer` bring `minAvailable` to 0."
+            solution: solutions/mixer-maintenance.sh
+      - title:
+          it: "Siamo in onda"
+          en: "We Are on Air"
+        setup: [manifests/phase-3.yaml]
+        tasks:
+          - id: studio-memory
+            role: dev
+            title:
+              it: "Dai a `studio` la memoria per la diretta"
+              en: "Give `studio` the memory for the live show"
+            checks:
+              - { type: rolloutComplete, deployment: studio, min: 1 }
+            hints:
+              - it: "`studio` riparte in continuazione. `kubectl describe pod` dice com'è finito il container precedente."
+                en: "`studio` keeps restarting. `kubectl describe pod` says how the previous container ended."
+              - it: "`OOMKilled`: ha chiesto più memoria del suo limite. I log dicono quanta ne carica."
+                en: "`OOMKilled`: it asked for more memory than its limit. The logs say how much it loads."
+              - it: "`kubectl set resources deployment studio --limits=cpu=100m,memory=64Mi`. Va bene anche tornare alla release prima."
+                en: "`kubectl set resources deployment studio --limits=cpu=100m,memory=64Mi`. Going back to the release before works too."
+            solution: solutions/studio-memory.sh
+          - id: mixer-cable
+            role: platform
+            title:
+              it: "Riattacca il cavo tra `studio` e `mixer`"
+              en: "Plug the cable between `studio` and `mixer` back in"
+            checks:
+              - { type: policyAllows, from: "app=studio", to: "app=mixer", port: 8080 }
+            hints:
+              - it: "`mixer` accetta visite solo da chi è nella sua NetworkPolicy."
+                en: "`mixer` only accepts visits from those in its NetworkPolicy."
+              - it: "`kubectl describe networkpolicy mixer-cable`: la label ammessa è quella di uno studio che non c'è più."
+                en: "`kubectl describe networkpolicy mixer-cable`: the label it admits belongs to a studio that is gone."
+              - it: "In `kubectl edit networkpolicy mixer-cable` metti `app: studio` al posto di `app: studio-old`."
+                en: "In `kubectl edit networkpolicy mixer-cable` put `app: studio` in the place of `app: studio-old`."
+            solution: solutions/mixer-cable.sh
+          - id: antenna-signal
+            role: platform
+            title:
+              it: "Rimetti `antenna` dietro al suo Service"
+              en: "Put `antenna` back behind its Service"
+            checks:
+              - { type: serviceRoutes, service: antenna, selector: "app=antenna", min: 1 }
+            hints:
+              - it: "Un selector vuole tutte le sue label, non una a scelta."
+                en: "A selector wants all of its labels, not one of your choice."
+              - it: "Togli `signal: stereo` dal selector con `kubectl edit service antenna`."
+                en: "Take `signal: stereo` out of the selector with `kubectl edit service antenna`."
+            solution: solutions/antenna-signal.sh
+    goal:
+      title:
+        it: "`antenna` trasmette senza interruzioni per 30 secondi"
+        en: "`antenna` broadcasts without a break for 30 seconds"
+      checks:
+        - { type: httpGet, service: antenna, port: 80, expectStatus: 200 }
+      stableForSeconds: 30
+  stableForSeconds: 3
+  debrief:
+    cause:
+      it: "Un comando sbagliato, un ServiceAccount mai creato, la chiave di un Secret con un altro nome, un PodDisruptionBudget che non permetteva niente, una release più affamata del suo limite, una NetworkPolicy ferma al vecchio studio e un selector con una label di troppo."
+      en: "A wrong command, a ServiceAccount never created, the key of a Secret under another name, a PodDisruptionBudget that allowed nothing, a release hungrier than its limit, a NetworkPolicy that still knew the old studio and a selector with one label too many."
+    fix:
+      it: "Il ServiceAccount è l'esempio migliore del lavoro a due: il Platform lo crea, il Dev riavvia il Deployment, e nessuno dei due poteva finire da solo."
+      en: "The ServiceAccount is the best example of work for two: the Platform creates it, the Dev restarts the Deployment, and neither could finish alone."
+    command: "kubectl get events --sort-by=.lastTimestamp"
+  docs: https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/

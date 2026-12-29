@@ -3,6 +3,7 @@ kind: Fault
 id: blocked-eviction
 stage: disruption
 area: compute
+role: platform
 inject:
   objects: |
     apiVersion: policy/v1

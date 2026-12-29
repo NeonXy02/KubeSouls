@@ -12,3 +12,6 @@ export const symbols: Record<PodState, string> = {
   completed: "✓",
   terminating: "~",
 };
+
+/** The name of a pod on the stage, where neighbours must not cover each other. The page has the full name. */
+export const short = (name: string): string => (name.length > 12 ? `${name.slice(0, 5)}…${name.slice(-5)}` : name);

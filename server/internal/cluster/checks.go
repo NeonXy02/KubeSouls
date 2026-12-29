@@ -11,6 +11,7 @@ import (
 	authv1 "k8s.io/api/authorization/v1"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	discoveryv1 "k8s.io/api/discovery/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 
@@ -43,6 +44,8 @@ func (c *Cluster) Check(ctx context.Context, k mission.Check) bool {
 		return n >= k.Min
 	case "endpointsReady":
 		return c.readyEndpoints(k.Service) >= k.Min
+	case "serviceRoutes":
+		return c.routes(k)
 	case "httpGet":
 		begin := time.Now()
 		ok := c.httpStatus(ctx, k) == k.ExpectStatus
@@ -94,6 +97,36 @@ func (c *Cluster) Check(ctx context.Context, k mission.Check) bool {
 		return err == nil && r.Status.Allowed == k.Allowed
 	}
 	return false
+}
+
+// routes tells if a Service reaches enough ready pods with the right labels,
+// and on the right port if the check names one.
+func (c *Cluster) routes(k mission.Check) bool {
+	sel, err := labels.Parse(k.Selector)
+	if err != nil {
+		return false
+	}
+	want := map[string]bool{}
+	pods, _ := c.pods.List(sel)
+	for _, p := range pods {
+		if podReady(p) {
+			want[string(p.UID)] = true
+		}
+	}
+	slices, _ := c.slices.List(labels.SelectorFromSet(labels.Set{discoveryv1.LabelServiceName: k.Service}))
+	found := map[string]bool{}
+	for _, s := range slices {
+		onPort := k.TargetPort == 0
+		for _, p := range s.Ports {
+			onPort = onPort || (p.Port != nil && *p.Port == k.TargetPort)
+		}
+		for _, e := range s.Endpoints {
+			if onPort && e.TargetRef != nil && want[string(e.TargetRef.UID)] && (e.Conditions.Ready == nil || *e.Conditions.Ready) {
+				found[string(e.TargetRef.UID)] = true
+			}
+		}
+	}
+	return len(found) >= k.Min
 }
 
 // httpStatus calls the ClusterIP, not the DNS name: the player can edit

@@ -1,4 +1,4 @@
-import type { Achievement, Card, Change, Collectible, Mission, OnCall, State, Upgrade } from "./types";
+import type { Achievement, Card, Change, Collectible, CoopPage, Mission, OnCall, State, Upgrade } from "./types";
 
 export class Unauthorized extends Error {}
 
@@ -42,6 +42,19 @@ const shiftPath = (code: string): string => `/api/oncall/${encodeURIComponent(co
 export const callShifts = (difficulty: number): Promise<OnCall> => send(`/api/oncall/offers?difficulty=${difficulty}`);
 export const openShift = (code: string): Promise<OnCall> => send(`${shiftPath(code)}/open`);
 export const removeShift = (code: string): Promise<OnCall> => send(`${shiftPath(code)}/remove`);
+
+export const getCoop = (): Promise<CoopPage> => get("/api/coop");
+
+/** The server said no, and the message is the code of the reason. */
+export class Refused extends Error {}
+
+async function coop(path: string, body: object): Promise<Response> {
+  const res = await fetch(`/api/coop/${path}`, { method: "POST", body: JSON.stringify(body) });
+  if (!res.ok) throw new Refused((await res.text()).trim());
+  return res;
+}
+export const sendCoop = async (path: string, body: object): Promise<void> => void (await coop(path, body));
+export const askCoop = async <T>(path: string, body: object): Promise<T> => (await (await coop(path, body)).json()) as T;
 
 export function socketURL(path: string): string {
   return `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}${path}`;

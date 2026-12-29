@@ -3,6 +3,7 @@ kind: Fault
 id: missing-config
 stage: start
 area: config
+role: dev
 inject:
   deployment:
     - { op: add, path: "/spec/template/spec/containers/0/envFrom", value: [{ configMapRef: { name: "${APP}-settings" } }] }

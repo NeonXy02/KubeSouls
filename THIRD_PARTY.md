@@ -50,6 +50,7 @@ Usati solo per la build: vite 8.4.6 (MIT) e typescript 7.1.2 (Apache-2.0).
 | github.com/x448/float16 | v0.8.4 | MIT |
 | go.yaml.in/yaml/v2 | v2.4.4 | Apache-2.0 |
 | go.yaml.in/yaml/v3 | v3.0.6 | MIT e Apache-2.0 |
+| golang.org/x/crypto | v0.60.0 | BSD-3-Clause |
 | golang.org/x/net | v0.63.0 | BSD-3-Clause |
 | golang.org/x/oauth2 | v0.37.0 | BSD-3-Clause |
 | golang.org/x/sys | v0.50.0 | BSD-3-Clause |

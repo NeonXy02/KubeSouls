@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	corev1 "k8s.io/api/core/v1"
@@ -45,6 +46,7 @@ type Check struct {
 	ServiceAccount string `json:"serviceAccount,omitempty"`
 	Verb           string `json:"verb,omitempty"`
 	Resource       string `json:"resource,omitempty"`
+	TargetPort     int32  `json:"targetPort,omitempty"`
 	Allowed        bool   `json:"allowed,omitempty"`
 	From           string `json:"from,omitempty"` // selectors, for policyAllows
 	To             string `json:"to,omitempty"`
@@ -57,6 +59,9 @@ type Wave struct {
 	// SimChecks replace the checks on a cluster that lacks a required feature.
 	SimChecks []Check `json:"simChecks,omitempty"`
 
+	// Tasks split the checks between the roles, in a co-op mission only.
+	Tasks []Task `json:"-"`
+
 	// Objects are the setup manifests, already rendered and in order.
 	Objects []*unstructured.Unstructured `json:"-"`
 }
@@ -64,6 +69,45 @@ type Wave struct {
 type Boss struct {
 	ErrorBudgetSeconds int    `json:"errorBudgetSeconds"`
 	Waves              []Wave `json:"waves"`
+}
+
+// The two roles of the co-op mode.
+const (
+	RoleDev      = "dev"
+	RolePlatform = "platform"
+)
+
+// Task is what one of the two players has to do in a phase.
+type Task struct {
+	ID       string  `json:"id"`
+	Role     string  `json:"role"`
+	Title    Text    `json:"title"`
+	Checks   []Check `json:"checks"`
+	Hints    []Text  `json:"hints"`
+	Solution string  `json:"solution"` // for the tests
+
+	SimChecks []Check `json:"-"` // only in a shift
+}
+
+// Phase opens when the tasks of the one before are done.
+type Phase struct {
+	Title Text     `json:"title"`
+	Setup []string `json:"setup"`
+	Tasks []Task   `json:"tasks"`
+}
+
+// Goal belongs to both players. It ends the last phase.
+type Goal struct {
+	Title            Text    `json:"title"`
+	Checks           []Check `json:"checks"`
+	StableForSeconds int     `json:"stableForSeconds"`
+}
+
+// Coop is a mission for two.
+type Coop struct {
+	ErrorBudgetSeconds int     `json:"errorBudgetSeconds"` // only the last phase uses it
+	Phases             []Phase `json:"phases"`
+	Goal               Goal    `json:"goal"`
 }
 
 type Debrief struct {
@@ -96,14 +140,15 @@ type Spec struct {
 	Budget           Budget   `json:"budget"`
 	Title            Text     `json:"title"`
 	Briefing         Text     `json:"briefing"`
-	Setup            []string `json:"setup"`
-	Checks           []Check  `json:"checks"`
+	Setup            []string `json:"setup,omitempty"`
+	Checks           []Check  `json:"checks,omitempty"`
 	SimChecks        []Check  `json:"simChecks,omitempty"`
 	Boss             *Boss    `json:"boss,omitempty"`
+	Coop             *Coop    `json:"coop,omitempty"`
 	StableForSeconds int      `json:"stableForSeconds"`
-	Hints            []Text   `json:"hints"`
+	Hints            []Text   `json:"hints,omitempty"`
 	Debrief          Debrief  `json:"debrief"`
-	Solution         string   `json:"solution"`
+	Solution         string   `json:"solution,omitempty"`
 	Docs             string   `json:"docs"`
 }
 
@@ -130,6 +175,13 @@ type Shift struct {
 	Liars      int      // hints that are false
 	Lessons    []Lesson // one for each fault
 	Solution   string   // for the tests
+	Steps      []Step   // the same, of a shift for two
+}
+
+// Step is what one of the two roles does to repair a shift.
+type Step struct {
+	Role   string `json:"role"`
+	Script string `json:"script"`
 }
 
 // Lesson explains one fault of a shift.
@@ -140,14 +192,47 @@ type Lesson struct {
 	Docs    string  `json:"docs"`
 }
 
-// Timed tells if the mission has an error budget: bosses and shifts do.
-func (m *Mission) Timed() bool { return m.Spec.Boss != nil }
+// Timed tells if the mission has an error budget: bosses, shifts and co-op
+// missions do.
+func (m *Mission) Timed() bool { return m.Spec.Boss != nil || m.Spec.Coop != nil }
+
+// ErrorBudget is how long the checks of a timed mission may fail.
+func (m *Mission) ErrorBudget() time.Duration {
+	s := 0
+	switch {
+	case m.Spec.Coop != nil:
+		s = m.Spec.Coop.ErrorBudgetSeconds
+	case m.Spec.Boss != nil:
+		s = m.Spec.Boss.ErrorBudgetSeconds
+	}
+	return time.Duration(s) * time.Second
+}
+
+// Burns tells if a wave uses the error budget. In a co-op mission only the
+// last one does: before it, the two players are learning the place.
+func (m *Mission) Burns(wave int) bool {
+	return m.Timed() && (m.Spec.Coop == nil || wave == len(m.Waves))
+}
+
+// Stable is how long the checks of a wave have to hold.
+func (m *Mission) Stable(wave int) time.Duration {
+	s := m.Spec.StableForSeconds
+	if m.Spec.Coop != nil && wave == len(m.Waves) {
+		s = m.Spec.Coop.Goal.StableForSeconds
+	}
+	return time.Duration(s) * time.Second
+}
 
 // Checks returns the checks of the first n waves. sim asks for the variant
-// that stands in for a feature that the cluster lacks.
+// that stands in for a feature that the cluster lacks. A co-op mission looks
+// only at the current phase: the next one may break again what works.
 func (m *Mission) Checks(n int, sim bool) []Check {
 	var out []Check
-	for _, w := range m.Waves[:n] {
+	waves := m.Waves[:n]
+	if m.Spec.Coop != nil {
+		waves = m.Waves[n-1 : n]
+	}
+	for _, w := range waves {
 		if sim && len(w.SimChecks) > 0 {
 			out = append(out, w.SimChecks...)
 		} else {
@@ -248,7 +333,10 @@ func Load(dir string, vars Vars, max corev1.ResourceList) (*Mission, error) {
 	if err := yaml.UnmarshalStrict(raw, m); err != nil {
 		return nil, err
 	}
-	if !strings.HasPrefix(m.Metadata.ID, fmt.Sprintf("w%d-", m.Metadata.World)) {
+	if strings.HasPrefix(m.Metadata.ID, CoopPrefix) != (m.Spec.Coop != nil) {
+		return nil, errors.New("a co-op mission needs both a coop id and a coop section")
+	}
+	if m.Spec.Coop == nil && !strings.HasPrefix(m.Metadata.ID, fmt.Sprintf("w%d-", m.Metadata.World)) {
 		return nil, fmt.Errorf("id %q does not match world %d", m.Metadata.ID, m.Metadata.World)
 	}
 	if strings.Contains(m.Metadata.ID, "-boss-") != (m.Spec.Boss != nil) {
@@ -257,6 +345,11 @@ func Load(dir string, vars Vars, max corev1.ResourceList) (*Mission, error) {
 	m.Waves = []Wave{{Setup: m.Spec.Setup, Checks: m.Spec.Checks, SimChecks: m.Spec.SimChecks}}
 	if m.Spec.Boss != nil {
 		m.Waves = append(m.Waves, m.Spec.Boss.Waves...)
+	}
+	if m.Spec.Coop != nil {
+		if m.Waves, err = m.Spec.Coop.waves(); err != nil {
+			return nil, err
+		}
 	}
 	simulated := false
 	for _, w := range m.Waves {
@@ -287,7 +380,8 @@ func Load(dir string, vars Vars, max corev1.ResourceList) (*Mission, error) {
 				key := o.GetKind() + "/" + o.GetName()
 				// A later file may hold the next release of a Deployment, which
 				// gives it a real rollout history.
-				if first := names[key]; first != "" && (first == name || o.GetKind() != "Deployment") {
+				// The next phase of a co-op mission may break a Service or anything else again.
+				if first := names[key]; first != "" && (first == name || (o.GetKind() != "Deployment" && m.Spec.Coop == nil)) {
 					return nil, fmt.Errorf("%s: %s is defined twice", name, key)
 				}
 				names[key] = name
@@ -296,6 +390,35 @@ func Load(dir string, vars Vars, max corev1.ResourceList) (*Mission, error) {
 		}
 	}
 	return m, checkBudget(m, max)
+}
+
+// CoopPrefix marks the IDs of the co-op missions.
+const CoopPrefix = "coop-"
+
+// waves turns the phases into waves: the checks of all the tasks, in order,
+// and those of the shared goal at the end of the last one.
+func (c *Coop) waves() ([]Wave, error) {
+	var out []Wave
+	seen := map[string]bool{}
+	for i, p := range c.Phases {
+		w := Wave{Setup: p.Setup, Tasks: p.Tasks}
+		roles := map[string]bool{}
+		for _, t := range p.Tasks {
+			if seen[t.ID] {
+				return nil, fmt.Errorf("task %s is defined twice", t.ID)
+			}
+			seen[t.ID], roles[t.Role] = true, true
+			w.Checks = append(w.Checks, t.Checks...)
+		}
+		if !roles[RoleDev] || !roles[RolePlatform] {
+			return nil, fmt.Errorf("phase %d has nothing to do for one of the roles", i+1)
+		}
+		if i == len(c.Phases)-1 {
+			w.Checks = append(w.Checks, c.Goal.Checks...)
+		}
+		out = append(out, w)
+	}
+	return out, nil
 }
 
 func validateSchema(raw []byte) error {

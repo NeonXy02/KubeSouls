@@ -3,6 +3,7 @@ kind: Fault
 id: zero-replicas
 stage: create
 area: compute
+role: dev
 alone:
   it: "Portarlo a una copia è anche un passo di altre soluzioni."
   en: "Scaling it to one copy is also a step of other solutions."

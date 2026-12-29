@@ -3,9 +3,11 @@
 //
 //	oncall -each          one easy shift for each fault
 //	oncall -count 10      hard shifts, always the same ones
+//	oncall -duo 10        shifts for two, from the easiest, then again
 //	oncall -matrix it     the matrix, as Markdown
 //
-// Shifts are printed as JSON lines with id, faults and solution.
+// Shifts are printed as JSON lines with id, faults and solution, or with steps
+// instead of a solution when they are for two.
 package main
 
 import (
@@ -23,15 +25,16 @@ func main() {
 	dir := flag.String("dir", "../charts/kubesouls/oncall", "directory of the faults")
 	each := flag.Bool("each", false, "one easy shift for each fault")
 	count := flag.Int("count", 0, "how many hard shifts")
+	duo := flag.Int("duo", 0, "how many shifts for two, besides those that show every fault")
 	matrix := flag.String("matrix", "", "print the compatibility matrix, in it or en")
 	flag.Parse()
-	if err := run(*dir, *each, *count, *matrix); err != nil {
+	if err := run(*dir, *each, *count, *duo, *matrix); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-func run(dir string, each bool, count int, matrix string) error {
+func run(dir string, each bool, count, duo int, matrix string) error {
 	l, err := oncall.Load(dir, mission.Vars{WorkloadImage: "w:1", WorkloadRepo: "w", WorkloadTag: "1"})
 	if err != nil {
 		return err
@@ -42,7 +45,7 @@ func run(dir string, each bool, count int, matrix string) error {
 		for _, x := range m.Shift.Lessons {
 			faults = append(faults, x.Fault)
 		}
-		return out.Encode(map[string]any{"id": m.Metadata.ID, "faults": strings.Join(faults, "+"), "solution": m.Shift.Solution})
+		return out.Encode(map[string]any{"id": m.Metadata.ID, "faults": strings.Join(faults, "+"), "solution": m.Shift.Solution, "steps": m.Shift.Steps})
 	}
 	if each {
 		seen := map[string]bool{}
@@ -69,6 +72,25 @@ func run(dir string, each bool, count int, matrix string) error {
 		}
 		if err := show(m); err != nil {
 			return err
+		}
+	}
+	if duo > 0 {
+		seen := map[string]bool{}
+		for i := 0; i < duo || (len(seen) < len(l.Faults) && i < 10_000); i++ {
+			m, err := l.GenerateDuo(l.CodeDuo(1+i%5, uint32(2000+i)))
+			if err != nil {
+				return err
+			}
+			news := i < duo
+			for _, x := range m.Shift.Lessons {
+				news = news || !seen[x.Fault]
+				seen[x.Fault] = true
+			}
+			if news {
+				if err := show(m); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	if matrix != "" {

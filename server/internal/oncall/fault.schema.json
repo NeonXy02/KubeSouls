@@ -10,6 +10,7 @@
     "id",
     "stage",
     "area",
+    "role",
     "inject",
     "solve",
     "hints",
@@ -49,6 +50,13 @@
         "security",
         "storage"
       ]
+    },
+    "role": {
+      "enum": [
+        "dev",
+        "platform"
+      ],
+      "description": "Who repairs it in the co-op mode."
     },
     "requires": {
       "enum": [
@@ -122,6 +130,30 @@
       "type": "string",
       "minLength": 1,
       "description": "A shell script for the toolbox. Only the tests run it."
+    },
+    "duo": {
+      "description": "Only when the two roles of the co-op mode cannot use solve as it is.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "solve"
+      ],
+      "properties": {
+        "solve": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What the role does."
+        },
+        "then": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What the other role does after that."
+        },
+        "hint": {
+          "$ref": "mission.schema.json#/$defs/text",
+          "description": "One more hint, about who does what."
+        }
+      }
     },
     "hints": {
       "type": "array",

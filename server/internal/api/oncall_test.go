@@ -31,6 +31,7 @@ func TestRemoveShift(t *testing.T) {
 	}
 	e := engine.New(nil, db, nil, library, time.Hour, func() {})
 	srv := &Server{Token: "right", Engine: e, Store: db, World: func() cluster.World { return cluster.World{} }, Hub: NewHub()}
+	alone(t, srv)
 	h := srv.Handler()
 	cookie := &http.Cookie{Name: cookieName, Value: srv.session()}
 	ask := func(method, path string, want int) (p onCallPage) {

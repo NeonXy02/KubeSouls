@@ -3,6 +3,7 @@ kind: Fault
 id: wrong-selector
 stage: network
 area: networking
+role: platform
 inject:
   service:
     - { op: replace, path: "/spec/selector", value: { app: "${APP}-v2" } }

@@ -214,6 +214,79 @@ p.reward { padding: 0.7rem 0.9rem; border: 1px solid var(--accent); border-radiu
 .hud { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; margin: 0; }
 .hud dd { margin: 0; font: 700 1.1rem ui-monospace, Menlo, Consolas, monospace; }
 
+/* Co-op. Each role has a color, an icon and a name: color alone never tells. */
+.small { font-size: 0.88rem; }
+.lit { color: var(--ember); }
+.field { display: grid; gap: 0.3rem; width: 100%; }
+.field input { width: 100%; }
+.secret { width: 100%; padding: 0.7rem 1rem; border: 2px dashed var(--accent); border-radius: 5px; background: var(--code); color: var(--accent); font: 700 1.6rem ui-monospace, Menlo, Consolas, monospace; letter-spacing: 0.06em; text-align: center; overflow-wrap: anywhere; user-select: all; }
+.note.bad { border-color: var(--bad); }
+.note.bad > .icon { color: var(--bad); }
+.turning { animation: turn 2s steps(8) infinite; }
+.calm .turning { animation: none; }
+@keyframes turn { to { transform: rotate(360deg); } }
+.knock { animation: knock 0.5s 2; }
+.calm .knock { animation: none; }
+@keyframes knock { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+.role-badge { display: inline-flex; gap: 0.35rem; align-items: center; padding: 0.05rem 0.5rem; border-radius: 3px; background: var(--tone); color: #0b1020; font: 700 0.82rem ui-monospace, Menlo, Consolas, monospace; text-transform: uppercase; }
+.dev { --tone: #7cc4ff; }
+.platform { --tone: #ff9d5c; }
+.together { --tone: var(--accent); }
+.badges { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.party { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+.seat { --tone: var(--line); display: flex; gap: 0.7rem; align-items: center; min-width: 0; padding: 0.6rem; border: 2px solid var(--tone); border-radius: 6px; background: linear-gradient(180deg, var(--glow), transparent) var(--panel); box-shadow: 0 3px 0 var(--raise); }
+.seat.dev { --tone: #7cc4ff; }
+.seat.platform { --tone: #ff9d5c; }
+.seat > div { display: grid; gap: 0.15rem; min-width: 0; overflow-wrap: anywhere; }
+.seat .icon { margin-right: 0.3rem; }
+.seat .role-badge .icon { margin: 0; }
+.seat.empty { border-style: dashed; color: var(--muted); }
+.seat.away .face { opacity: 0.35; }
+.seat.ready { box-shadow: 0 0 14px var(--ember), 0 3px 0 var(--raise); }
+.face { display: grid; flex: none; width: 3.2rem; height: 3.2rem; place-items: center; overflow: hidden; border-radius: 5px; background: var(--code); font: 700 1.5rem ui-monospace, Menlo, Consolas, monospace; }
+.face .sprite { transform: scale(0.75); }
+.sprite.friend { background-position: -192px -512px; background-size: 768px 704px; }
+.roles { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+.role { flex-direction: column; align-items: flex-start; gap: 0.4rem; padding: 0.8rem; border-width: 2px; text-align: left; }
+.role[aria-pressed="true"] { border-color: var(--tone); background: linear-gradient(180deg, color-mix(in srgb, var(--tone) 22%, transparent), transparent) var(--button); }
+.role-name { display: flex; gap: 0.5rem; align-items: center; font: 1.1rem ui-monospace, Menlo, Consolas, monospace; }
+.role-name .icon { padding: 0.15rem; border-radius: 3px; background: var(--tone); color: #0b1020; }
+.role .small { color: var(--muted); }
+.role .owner { margin-top: auto; padding-top: 0.4rem; border-top: 1px dashed var(--line); width: 100%; font-weight: 600; }
+.incidents { display: grid; gap: 0.5rem; }
+.incidents button { justify-content: flex-start; width: 100%; text-align: left; }
+.incidents button > span:not(.stars) { display: grid; flex: 1; }
+.incidents .small { color: var(--muted); }
+.incidents [aria-pressed="true"] { border-color: var(--accent); }
+.incidents [aria-pressed="true"] strong { color: var(--accent); }
+details > * + * { margin-top: 0.6rem; }
+.ready-bar { position: sticky; z-index: 2; bottom: -1rem; display: grid; gap: 0.4rem; margin: 0 -1rem; padding: 0.8rem 1rem; border-top: 2px solid var(--line); background: var(--bg); text-align: center; }
+.ready-bar button { justify-content: center; padding: 0.8rem; font-size: 1.1rem; }
+.accounts { display: grid; gap: 0.4rem; }
+.accounts li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.phases { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0.3rem; }
+.phases li { position: relative; display: grid; gap: 0.3rem; justify-items: center; color: var(--muted); font-size: 0.88rem; text-align: center; }
+.phases li + li::before { position: absolute; top: 0.95rem; right: calc(50% + 1.2rem); left: calc(-50% + 1rem); height: 3px; background: var(--line); content: ""; }
+.phases .past::before, .phases .now::before { background: var(--ember) !important; }
+.step { display: grid; width: 2rem; height: 2rem; place-items: center; border: 2px solid var(--line); border-radius: 50%; background: var(--panel); font: 700 1rem ui-monospace, Menlo, Consolas, monospace; }
+.past .step { border-color: var(--ok); color: var(--ok); }
+.now { color: var(--text) !important; font-weight: 600; }
+.now .step { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.whose { margin-top: 0.4rem; }
+.task { border-left: 4px solid var(--tone, var(--line)); }
+.task h3 { flex-wrap: nowrap; align-items: flex-start; }
+.task .icon { margin-right: 0; }
+.task li .icon { margin-right: 0.45rem; }
+.task > .plain { width: 100%; }
+.task.mine { box-shadow: 0 0 12px var(--glow), 0 3px 0 var(--raise); background: linear-gradient(120deg, color-mix(in srgb, var(--tone) 13%, transparent), transparent 60%) var(--panel); }
+.task.finished { border-color: var(--ok); }
+.task.finished h3 > .icon { color: var(--ok); }
+.error:empty { display: none; }
+.stable strong { font: 700 1.2rem ui-monospace, Menlo, Consolas, monospace; }
+.said { display: grid; gap: 0.3rem; }
+.said li { padding: 0.35rem 0.7rem; border-left: 4px solid var(--tone, var(--line)); border-radius: 3px; background: var(--panel); }
+.point { margin-left: auto; padding: 0.25rem 0.6rem; font-size: 0.88rem; }
+
 /* Skins of the shop. They change colors only, and keep the text readable. */
 .skin-crt {
   --bg: #020a04; --panel: #06160b; --line: #1f5c33; --text: #a8ffbf; --muted: #6fcf8a; --accent: #d6ff6b; --ok: #6bff95; --bad: #ffb36b;
@@ -253,4 +326,6 @@ p.reward { padding: 0.7rem 0.9rem; border: 1px solid var(--accent); border-radiu
   .stage { aspect-ratio: 20 / 11; }
   .game:not(.mission) .panel, .console { border-left: 0; }
   .pack-window .cards { grid-template-columns: 1fr; }
+  .party, .roles { grid-template-columns: 1fr; }
+  .tabs { grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); }
 }

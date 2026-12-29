@@ -1,0 +1,80 @@
+# The mixer reads a key that its Secret does not have. Its PodDisruptionBudget
+# allows no maintenance at all.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: mixer-login
+type: Opaque
+stringData:
+  password: "blub-blub-1234"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mixer
+spec:
+  selector:
+    app: mixer
+  ports:
+    - port: 80
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mixer
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: mixer
+  template:
+    metadata:
+      labels:
+        app: mixer
+        kubesouls.io/guarded: "true"
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 2
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: ${WORKLOAD_IMAGE}
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mixer-login
+                  key: passphrase
+            - name: MESSAGE
+              value: "whale songs, volume 11"
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            periodSeconds: 2
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests: { cpu: 25m, memory: 32Mi }
+            limits: { cpu: 100m, memory: 64Mi }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: mixer
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: mixer

@@ -80,6 +80,7 @@ type State struct {
 	Powers    []Power         `json:"powers"`              // upgrades that work in a boss fight
 	Simulated string          `json:"simulated,omitempty"` // the feature that the cluster lacks
 	Earned    *store.Earned   `json:"earned,omitempty"`
+	Coop      *CoopState      `json:"coop,omitempty"`
 }
 
 // Power is an owned upgrade that works once in each boss fight or shift.
@@ -96,8 +97,12 @@ type Engine struct {
 	missions []*mission.Mission
 	library  *oncall.Library // nil without the On-Call Mode
 	notify   func()
-	idle     time.Duration
-	tick     time.Duration
+
+	// Coop are the missions for two. Set them before Run.
+	Coop []*mission.Mission
+
+	idle time.Duration
+	tick time.Duration
 
 	mu        sync.Mutex
 	ctx       context.Context // life of the server
@@ -111,6 +116,8 @@ type Engine struct {
 	activity  time.Time
 	upgrades  store.Profile // as the mission began: the shop is closed until its end
 	clock     *time.Location
+	held      bool      // a co-op game waits for the guest
+	stable    time.Time // since when all the checks pass
 
 	shift atomic.Pointer[mission.Mission] // the last one that find generated
 
@@ -136,14 +143,26 @@ func (e *Engine) find(id string) *mission.Mission {
 			return m
 		}
 	}
-	code, ok := strings.CutPrefix(id, oncall.Prefix)
-	if !ok || e.library == nil {
+	for _, m := range e.Coop {
+		if m.Metadata.ID == id {
+			return m
+		}
+	}
+	if e.library == nil {
 		return nil
 	}
 	if m := e.shift.Load(); m != nil && m.Metadata.ID == id {
 		return m
 	}
-	m, err := e.library.Generate(code)
+	generate := e.library.Generate
+	code, ok := strings.CutPrefix(id, oncall.Prefix)
+	if !ok {
+		generate = e.library.GenerateDuo
+		if code, ok = strings.CutPrefix(id, oncall.DuoPrefix); !ok {
+			return nil
+		}
+	}
+	m, err := generate(code)
 	if err != nil {
 		return nil
 	}
@@ -154,11 +173,12 @@ func (e *Engine) find(id string) *mission.Mission {
 // Library is what generates the shifts, or nil.
 func (e *Engine) Library() *oncall.Library { return e.library }
 
-// Shift returns the shift in play, or nil.
+// Shift returns the mission in play if it is not one of the campaign, or nil:
+// a shift, or a mission for two.
 func (e *Engine) Shift() *mission.Mission {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if m := e.find(e.state.MissionID); m != nil && m.Shift != nil {
+	if m := e.find(e.state.MissionID); m != nil && (m.Shift != nil || m.Spec.Coop != nil) {
 		return m
 	}
 	return nil
@@ -189,6 +209,7 @@ func (e *Engine) State() (State, cluster.Preflight) {
 	s.Goals = append([]mission.Check{}, s.Goals...)
 	s.Checks = append([]bool{}, s.Checks...)
 	s.Powers = append([]Power{}, s.Powers...)
+	s.Coop = e.coopState(s)
 	return s, e.preflight
 }
 
@@ -227,7 +248,9 @@ func (e *Engine) Run(ctx context.Context) {
 		e.upgrades = profile
 		e.preflight = pre
 		m := e.find(active.MissionID)
-		active.Hints = min(active.Hints, len(m.Spec.Hints))
+		if m.Spec.Coop == nil {
+			active.Hints = min(active.Hints, len(m.Spec.Hints))
+		}
 		active.Wave = min(max(active.Wave, 1), len(m.Waves))
 		if m.Timed() && active.Budget <= 0 {
 			active.Budget = time.Second
@@ -324,7 +347,7 @@ func (e *Engine) SetClock(minutes int) {
 // unfinished attempt still count, unless the player owns the Time Machine.
 func (e *Engine) Start(id string) error {
 	m := e.find(id)
-	if m == nil {
+	if m == nil || m.Spec.Coop != nil {
 		return ErrUnknown
 	}
 	e.mu.Lock()
@@ -343,7 +366,7 @@ func (e *Engine) Start(id string) error {
 	if err != nil {
 		return err
 	}
-	e.launch(m, p, old)
+	e.launch(m, p, old, store.Coop{})
 	return nil
 }
 
@@ -366,13 +389,13 @@ func (e *Engine) Restart() error {
 	if err := e.store.SaveAttempt(e.ctx, e.active.MissionID, a); err != nil {
 		return err
 	}
-	e.launch(e.find(e.active.MissionID), p, a)
+	e.launch(e.find(e.active.MissionID), p, a, e.active.Coop)
 	return nil
 }
 
 // launch leaves the current mission, if any, and sets up m. It needs e.mu.
-func (e *Engine) launch(m *mission.Mission, p store.Profile, old store.Attempt) {
-	if p.Owns(shop.TimeMachine) {
+func (e *Engine) launch(m *mission.Mission, p store.Profile, old store.Attempt, coop store.Coop) {
+	if p.Owns(shop.TimeMachine) && m.Spec.Coop == nil {
 		old.Hints, old.Spent = 0, 0
 	}
 	done := e.loopDone
@@ -386,12 +409,12 @@ func (e *Engine) launch(m *mission.Mission, p store.Profile, old store.Attempt) 
 		if done != nil {
 			<-done
 		}
-		e.setup(ctx, m, old)
+		e.setup(ctx, m, old, coop)
 	}(e.ctx)
 	go e.notify()
 }
 
-func (e *Engine) setup(ctx context.Context, m *mission.Mission, old store.Attempt) {
+func (e *Engine) setup(ctx context.Context, m *mission.Mission, old store.Attempt, coop store.Coop) {
 	defer e.notify()
 	err := e.reset(ctx)
 	var made []*unstructured.Unstructured
@@ -400,12 +423,15 @@ func (e *Engine) setup(ctx context.Context, m *mission.Mission, old store.Attemp
 	}
 	baseline := snapshot{}
 	baseline.add(made)
-	a := store.Active{MissionID: m.Metadata.ID, StartedAt: time.Now().Add(-old.Spent), Wave: 1, Hints: min(old.Hints, len(m.Spec.Hints))}
+	a := store.Active{MissionID: m.Metadata.ID, StartedAt: time.Now().Add(-old.Spent), Wave: 1, Hints: min(old.Hints, len(m.Spec.Hints)), Coop: coop}
+	if m.Spec.Coop != nil {
+		a.Hints = old.Hints // of all the tasks together
+	}
 	e.mu.Lock()
 	a.Sim = e.preflight.Missing(m.Spec.Requires) != ""
 	e.mu.Unlock()
 	if m.Timed() {
-		a.Budget = time.Duration(m.Spec.Boss.ErrorBudgetSeconds) * time.Second
+		a.Budget = m.ErrorBudget()
 	}
 	if err == nil {
 		a.Baseline, err = json.Marshal(baseline)
@@ -430,7 +456,11 @@ func (e *Engine) setup(ctx context.Context, m *mission.Mission, old store.Attemp
 // begin shows a mission as active and starts its checks. It needs e.mu.
 func (e *Engine) begin(m *mission.Mission, a store.Active, baseline snapshot) {
 	e.active, e.baseline = a, baseline
-	e.state = State{Phase: PhaseActive, MissionID: a.MissionID, StartedAt: a.StartedAt.UnixMilli(), Hints: m.Spec.Hints[:a.Hints]}
+	e.state = State{Phase: PhaseActive, MissionID: a.MissionID, StartedAt: a.StartedAt.UnixMilli()}
+	if m.Spec.Coop == nil {
+		e.state.Hints = m.Spec.Hints[:a.Hints]
+	}
+	e.stable = time.Time{}
 	if a.Sim {
 		// After a restart the probe has not run again, so name the feature
 		// that is missing, or the first that the mission asks for.
@@ -452,13 +482,17 @@ func (e *Engine) showWaves(m *mission.Mission) {
 	old := e.state.Checks
 	e.state.Goals = m.Checks(e.active.Wave, e.active.Sim)
 	e.state.Checks = make([]bool, len(e.state.Goals))
+	if m.Spec.Coop != nil {
+		e.state.Hidden = len(m.Waves) - e.active.Wave // phases, and not one of them is a repeat
+		return
+	}
 	copy(e.state.Checks, old)
 	e.state.Hidden = len(m.Checks(len(m.Waves), e.active.Sim)) - len(e.state.Goals)
 }
 
 // showPowers tells if anything changed. It needs e.mu.
 func (e *Engine) showPowers(m *mission.Mission) bool {
-	if !m.Timed() {
+	if !m.Timed() || m.Spec.Coop != nil {
 		return false
 	}
 	now := time.Now().UnixMilli()
@@ -489,7 +523,7 @@ func (e *Engine) Use(id string) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	m := e.find(e.state.MissionID)
-	if e.state.Phase != PhaseActive || !m.Timed() || !e.upgrades.Owns(id) {
+	if e.state.Phase != PhaseActive || !m.Timed() || m.Spec.Coop != nil || !e.upgrades.Owns(id) {
 		return ErrPower
 	}
 	next := e.active
@@ -520,18 +554,18 @@ func (e *Engine) drain(m *mission.Mission, now time.Time, passed time.Duration) 
 		passed /= 2
 	}
 	e.active.Budget -= passed
-	if e.active.Budget <= 0 && e.upgrades.Owns(shop.LivenessRespawn) && !e.active.Powers.Respawned {
+	if e.active.Budget <= 0 && m.Spec.Coop == nil && e.upgrades.Owns(shop.LivenessRespawn) && !e.active.Powers.Respawned {
 		e.active.Powers.Respawned = true
-		e.active.Budget = time.Duration(m.Spec.Boss.ErrorBudgetSeconds) * time.Second * respawnShare / 100
+		e.active.Budget = m.ErrorBudget() * respawnShare / 100
 	}
 }
 
 // showBudget tells if the visible percentage changed. It needs e.mu.
 func (e *Engine) showBudget(m *mission.Mission) bool {
-	if !m.Timed() {
+	if !m.Burns(e.active.Wave) {
 		return false
 	}
-	total := time.Duration(m.Spec.Boss.ErrorBudgetSeconds) * time.Second
+	total := m.ErrorBudget()
 	pct := int(math.Ceil(100 * float64(max(e.active.Budget, 0)) / float64(total)))
 	changed := e.state.Budget == nil || *e.state.Budget != pct
 	e.state.Budget = &pct
@@ -572,8 +606,20 @@ func (e *Engine) loop(ctx context.Context, m *mission.Mission, done chan struct{
 		}
 		e.state.Checks = results
 		now := time.Now()
+		if e.held { // the clock of the players stands still
+			e.active.StartedAt = e.active.StartedAt.Add(now.Sub(last))
+			e.state.StartedAt = e.active.StartedAt.UnixMilli()
+			changed = true
+		}
+		if all != !e.stable.IsZero() {
+			changed = true
+			e.stable = time.Time{}
+			if all {
+				e.stable = now
+			}
+		}
 		if m.Timed() {
-			if !all {
+			if !all && !e.held && m.Burns(e.active.Wave) {
 				e.drain(m, now, now.Sub(last))
 			}
 			changed = e.showBudget(m) || changed
@@ -605,7 +651,10 @@ func (e *Engine) loop(ctx context.Context, m *mission.Mission, done chan struct{
 		if since.IsZero() {
 			since = time.Now()
 		}
-		if time.Since(since) < time.Duration(m.Spec.StableForSeconds)*time.Second {
+		e.mu.Lock()
+		wait := m.Stable(e.active.Wave)
+		e.mu.Unlock()
+		if time.Since(since) < wait {
 			continue
 		}
 		e.mu.Lock()
@@ -657,6 +706,8 @@ func (e *Engine) nextWave(ctx context.Context, m *mission.Mission) bool {
 			err = e.store.SaveActive(ctx, e.active)
 		}
 		e.showWaves(m)
+		e.showBudget(m)
+		e.stable = time.Time{}
 		go e.notify()
 	}
 	if err != nil {
@@ -772,7 +823,7 @@ func (e *Engine) complete(ctx context.Context, m *mission.Mission, solved time.T
 		return false
 	}
 	free := 0
-	if p.Owns(shop.Sidecar) {
+	if p.Owns(shop.Sidecar) && m.Spec.Coop == nil {
 		free = 1 // Bit gives the first hint away
 	}
 	took := solved.Sub(e.active.StartedAt)
@@ -791,6 +842,9 @@ func (e *Engine) complete(ctx context.Context, m *mission.Mission, solved time.T
 	}
 	if a, err := e.store.LoadAttempt(ctx, m.Metadata.ID); err == nil {
 		facts.Failures = a.Failures
+	}
+	if m.Spec.Coop != nil {
+		facts = trophy.Facts{} // the achievements of the campaign are for who plays alone
 	}
 	stars := store.StarCompleted
 	if e.active.Hints <= free {
@@ -823,7 +877,7 @@ func (e *Engine) Hint() error {
 	next := e.active
 	next.Hints++
 	n := next.Hints
-	if n > len(m.Spec.Hints) {
+	if n > len(m.Spec.Hints) || m.Spec.Coop != nil {
 		return ErrNoHint
 	}
 	if err := e.store.SaveActive(e.ctx, next); err != nil {
@@ -847,7 +901,7 @@ func (e *Engine) stop(notice string) error {
 	}
 	e.cancel()
 	done, ctx := e.loopDone, e.ctx
-	if e.state.Phase == PhaseActive {
+	if m := e.find(e.active.MissionID); e.state.Phase == PhaseActive && m != nil && m.Spec.Coop == nil {
 		// The time without the player, before a mission closes by itself, is free.
 		until := time.Now()
 		if notice == NoticeInactive {
@@ -863,6 +917,7 @@ func (e *Engine) stop(notice string) error {
 		}
 	}
 	e.activity = time.Now()
+	e.held = false
 	e.state = State{Phase: PhaseStopping, MissionID: e.state.MissionID}
 	e.mu.Unlock()
 	e.notify()

@@ -4,7 +4,7 @@ PROMPT_COMMAND=prompt
 prompt() {
   local arrow='1;32'
   [ $? -eq 0 ] || arrow='1;31' # red after a command that failed
-  PS1="\[\e[1;33m\]▲ \[\e[1;36m\]player\[\e[0;90m\]@\[\e[1;35m\]arena \[\e[1;34m\]\w \[\e[${arrow}m\]❯\[\e[0m\] "
+  PS1="\[\e[1;33m\]▲ \[\e[1;36m\]${KUBESOULS_NAME:-player}\[\e[0;90m\]@\[\e[1;35m\]${KUBESOULS_ROLE:-arena} \[\e[1;34m\]\w \[\e[${arrow}m\]❯\[\e[0m\] "
 }
 export EDITOR=vi KUBE_EDITOR=vi PAGER=less LESS=-R
 # kubecolor runs kubectl and colors what it prints on the terminal, never in a pipe.
@@ -17,7 +17,13 @@ alias ls='ls --color=auto' ll='ls -l --color=auto' grep='grep --color=auto'
 alias cat=bat
 HISTFILE="$HOME/.bash_history"
 cd "$HOME"
-printf '\e[1;33m      )\n     ) \\      \e[1;37mKubeSouls\e[0m\n\e[1;33m    / ) (     \e[0;37mkubectl: solo nell'"'"'arena / arena only\n\e[1;31m    \\(_)/     \e[0;37mEditor: \e[1;36mvi file.yaml\e[0m\n\n'
+# In a co-op game the shell belongs to one of the two roles.
+case "$KUBESOULS_ROLE" in
+  dev) part='pod, deployment, job, configmap, secret' ;;
+  platform) part='service, networkpolicy, rbac, pvc, hpa, pdb' ;;
+  *) part='kubectl: solo nell'"'"'arena / arena only' ;;
+esac
+printf '\e[1;33m      )\n     ) \\      \e[1;37mKubeSouls\e[0m\n\e[1;33m    / ) (     \e[0;37m%s\n\e[1;31m    \\(_)/     \e[0;37mEditor: \e[1;36mvi file.yaml\e[0m\n\n' "$part"
 # The Alias Pack, an upgrade of the shop. Nothing stops you from typing
 # "alias k=kubectl" by hand. That is called experience.
 if [ -n "$KUBESOULS_ALIAS_PACK" ]; then

@@ -3,6 +3,7 @@ kind: Fault
 id: closed-policy
 stage: network
 area: networking
+role: platform
 requires: networkPolicy
 database: true   # adds db.yaml
 inject:

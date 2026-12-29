@@ -3,6 +3,7 @@ kind: Fault
 id: wrong-command
 stage: crash
 area: delivery
+role: dev
 inject:
   deployment:
     - { op: add, path: "/spec/template/spec/containers/0/args", value: [server] }

@@ -3,6 +3,7 @@ kind: Fault
 id: wrong-mount
 stage: crash
 area: config
+role: dev
 inject:
   objects: |
     apiVersion: v1

@@ -7,8 +7,9 @@ export KUBECONFIG
 VERSION    := $(shell sed -n 's/^appVersion: "\(.*\)"/\1/p' charts/kubesouls/Chart.yaml)
 IMAGES     := server toolbox workload
 PORT       ?= 8080
+COOP_PORT  ?= 8443
 
-.PHONY: up cluster images load install restart play token test e2e e2e-shards uninstall down
+.PHONY: up cluster images load install restart play host token test e2e e2e-shards e2e-coop uninstall down
 
 up: cluster images load install ## From nothing to a running game
 
@@ -36,6 +37,9 @@ restart: ## After "make images load", since the tag stays the same
 play: ## Leave it running, then open http://localhost:8080
 	kubectl -n kubesouls-system port-forward service/kubesouls $(PORT):80
 
+host: ## The same, and the co-op port is open to a friend on the local network
+	@CLUSTER=$(CLUSTER) PORT=$(PORT) COOP_PORT=$(COOP_PORT) hack/host.sh
+
 token:
 	@kubectl -n kubesouls-system get secret kubesouls-token -o jsonpath='{.data.token}' | base64 -d; echo
 
@@ -49,6 +53,10 @@ e2e: ## Every mission on the real cluster: broken, solved, clean
 
 e2e-shards: ## The same, split between SHARDS games that run together
 	CLUSTER=$(CLUSTER) hack/e2e-shards.sh
+
+e2e-coop: ## The co-op mode, played by two installs on two clusters: HOST=... GUEST=...
+	hack/go.sh run ./cmd/oncall -duo $(or $(DUO),5) > server/.duo.jsonl
+	hack/e2e-coop.py --doors --shifts server/.duo.jsonl; r=$$?; rm -f server/.duo.jsonl; exit $$r
 
 uninstall:
 	helm uninstall kubesouls --wait

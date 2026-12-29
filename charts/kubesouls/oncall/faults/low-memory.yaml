@@ -3,6 +3,7 @@ kind: Fault
 id: low-memory
 stage: crash
 area: compute
+role: dev
 inject:
   deployment:
     - { op: add, path: "/spec/template/spec/containers/0/env/-", value: { name: "MEMORY_MIB", value: "40" } }

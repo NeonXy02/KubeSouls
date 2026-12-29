@@ -30,6 +30,9 @@ const (
 	// probeLabel marks the preflight pod, which the game never shows.
 	probeLabel = "kubesouls.io/probe"
 	revision   = "deployment.kubernetes.io/revision"
+	// releaseMark is an annotation of a Deployment in a mission. It asks for a
+	// new revision of the one that is already there, not for a new object.
+	releaseMark = "kubesouls.io/release"
 )
 
 // Config names everything the server works with.
@@ -37,7 +40,7 @@ type Config struct {
 	IgnorePolicies   bool   // pretend that the CNI has no NetworkPolicies
 	Arena            string // namespace of the missions
 	System           string // namespace of the game
-	ToolboxPod       string
+	GuestToolbox     string // StatefulSet with the shell of a co-op guest
 	ToolboxContainer string
 	WorkloadImage    string
 	ProbeTarget      string // address in the system namespace that the arena must not reach
@@ -148,13 +151,15 @@ func (c *Cluster) arenaQuota(ctx context.Context) (*corev1.ResourceQuota, error)
 // Apply creates the setup objects of a mission, and returns them as the
 // cluster stored them. An object with the same name is replaced: the player
 // may have taken a name that a later wave of a boss needs. A Deployment that
-// appears twice is first created, then updated once the first release is up.
+// appears twice is first created, then updated once the first release is up,
+// and so is one that a later phase marks as a release.
 func (c *Cluster) Apply(ctx context.Context, objs []*unstructured.Unstructured) ([]*unstructured.Unstructured, error) {
 	var out []*unstructured.Unstructured
 	created := map[string]bool{}
 	for _, o := range objs {
 		key := o.GetKind() + "/" + o.GetName()
-		if created[key] {
+		_, err := c.deployments.Get(o.GetName())
+		if created[key] || (o.GetKind() == "Deployment" && o.GetAnnotations()[releaseMark] != "" && err == nil) {
 			made, err := c.release(ctx, o)
 			if err != nil {
 				return nil, fmt.Errorf("update %s: %w", key, err)
@@ -170,7 +175,6 @@ func (c *Cluster) Apply(ctx context.Context, objs []*unstructured.Unstructured) 
 		}
 		ri := c.dyn.Resource(gvk.GroupVersion().WithResource(res)).Namespace(c.cfg.Arena)
 		var made *unstructured.Unstructured
-		var err error
 		for range 20 {
 			made, err = ri.Create(ctx, o.DeepCopy(), metav1.CreateOptions{FieldManager: "kubesouls"})
 			if !apierrors.IsAlreadyExists(err) {
@@ -272,9 +276,9 @@ var resettable = []resetKind{
 	kind("", "v1", "configmaps", "kube-root-ca.crt"),
 	kind("", "v1", "secrets"),
 	kind("networking.k8s.io", "v1", "networkpolicies", "kubesouls-base", "kubesouls-ingress", "kubesouls-internal"),
-	kind("rbac.authorization.k8s.io", "v1", "rolebindings", "kubesouls-server", "kubesouls-player"),
-	kind("rbac.authorization.k8s.io", "v1", "roles", "kubesouls-server", "kubesouls-player"),
-	kind("", "v1", "serviceaccounts", "default"),
+	kind("rbac.authorization.k8s.io", "v1", "rolebindings", "kubesouls-server", "kubesouls-player", "kubesouls-dev", "kubesouls-platform", "kubesouls-guest"),
+	kind("rbac.authorization.k8s.io", "v1", "roles", "kubesouls-server", "kubesouls-player", "kubesouls-dev", "kubesouls-platform", "kubesouls-guest"),
+	kind("", "v1", "serviceaccounts", "default", "kubesouls-dev", "kubesouls-platform"),
 }
 
 // Reset empties the arena and returns when nothing is left.

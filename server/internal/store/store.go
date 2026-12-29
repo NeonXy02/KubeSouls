@@ -10,6 +10,7 @@ import (
 	"math/bits"
 	"net/url"
 	"slices"
+	"strings"
 	"time"
 
 	_ "modernc.org/sqlite" // pure Go driver
@@ -86,6 +87,24 @@ CREATE TABLE shift_board (
 CREATE TABLE shift_hidden (
 	code TEXT PRIMARY KEY
 );
+`, `
+ALTER TABLE active_mission ADD COLUMN coop BLOB NOT NULL DEFAULT '';
+CREATE TABLE coop_value (
+	name  TEXT PRIMARY KEY,
+	value BLOB NOT NULL
+);
+CREATE TABLE coop_player (
+	name       TEXT PRIMARY KEY COLLATE NOCASE,
+	hash       TEXT NOT NULL,
+	created_at INTEGER NOT NULL,
+	seen_at    INTEGER NOT NULL
+);
+CREATE TABLE coop_pin (
+	address     TEXT PRIMARY KEY,
+	fingerprint TEXT NOT NULL,
+	host        TEXT NOT NULL,
+	seen_at     INTEGER NOT NULL
+);
 `}
 
 type Store struct{ db *sql.DB }
@@ -159,6 +178,8 @@ type Profile struct {
 	Achievements []string `json:"achievements"` // in the order they were earned
 	Shifts       int      `json:"shifts"`       // solved in the On-Call Mode
 
+	Coop map[string]Result `json:"coop"` // incidents solved with a friend, apart from the campaign
+
 	Packs      int            `json:"packs"`      // won and still closed
 	Collection map[string]int `json:"collection"` // copies of each collectible
 }
@@ -166,6 +187,10 @@ type Profile struct {
 // shifts selects the results of the On-Call Mode. There may be many, so the
 // profile only counts them.
 const shifts = "mission_id LIKE 'oncall-%'"
+
+// CoopPrefix marks the results of the co-op mode, which open nothing in the
+// campaign and count for none of its achievements.
+const CoopPrefix = "coop-"
 
 // Owns tells if the player has bought an upgrade.
 func (p Profile) Owns(id string) bool { return slices.Contains(p.Upgrades, id) }
@@ -185,7 +210,7 @@ func rank(xp int) (level, next int) {
 }
 
 func (s *Store) Profile(ctx context.Context) (Profile, error) {
-	p := Profile{Results: map[string]Result{}, Upgrades: []string{}, Achievements: []string{}, Collection: map[string]int{}}
+	p := Profile{Results: map[string]Result{}, Coop: map[string]Result{}, Upgrades: []string{}, Achievements: []string{}, Collection: map[string]int{}}
 	if err := s.db.QueryRowContext(ctx, "SELECT xp, millicores FROM player WHERE id = 1").Scan(&p.XP, &p.Millicores); err != nil {
 		return p, err
 	}
@@ -204,7 +229,11 @@ func (s *Store) Profile(ctx context.Context) (Profile, error) {
 		if err := rows.Scan(&id, &r.Stars, &r.BestSeconds); err != nil {
 			return p, err
 		}
-		p.Results[id] = r
+		if strings.HasPrefix(id, CoopPrefix) {
+			p.Coop[id] = r
+		} else {
+			p.Results[id] = r
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return p, err
@@ -408,6 +437,13 @@ type Active struct {
 	Baseline  []byte        // objects as the game created them, for the Diff Lens
 	Sim       bool          // the cluster lacks a feature, simulated checks
 	Powers    Powers
+	Coop      Coop
+}
+
+// Coop is what a co-op game has more than a solo one.
+type Coop struct {
+	Game  string         `json:"game,omitempty"`  // different for each game, so that a reward is paid once
+	Hints map[string]int `json:"hints,omitempty"` // seen, for each task
 }
 
 // Powers records what a boss fight has used of the upgrades that work once.
@@ -423,8 +459,12 @@ func (s *Store) SaveActive(ctx context.Context, a Active) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, "INSERT OR REPLACE INTO active_mission (id, mission_id, started_at, hints, wave, budget_ms, baseline, sim, powers) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)",
-		a.MissionID, a.StartedAt.Unix(), a.Hints, a.Wave, a.Budget.Milliseconds(), string(a.Baseline), a.Sim, string(powers))
+	coop, err := json.Marshal(a.Coop)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, "INSERT OR REPLACE INTO active_mission (id, mission_id, started_at, hints, wave, budget_ms, baseline, sim, powers, coop) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		a.MissionID, a.StartedAt.Unix(), a.Hints, a.Wave, a.Budget.Milliseconds(), string(a.Baseline), a.Sim, string(powers), string(coop))
 	return err
 }
 
@@ -437,14 +477,17 @@ func (s *Store) ClearActive(ctx context.Context) error {
 func (s *Store) LoadActive(ctx context.Context) (*Active, error) {
 	var a Active
 	var started, budget int64
-	var powers []byte
-	err := s.db.QueryRowContext(ctx, "SELECT mission_id, started_at, hints, wave, budget_ms, baseline, sim, powers FROM active_mission").
-		Scan(&a.MissionID, &started, &a.Hints, &a.Wave, &budget, &a.Baseline, &a.Sim, &powers)
+	var powers, coop []byte
+	err := s.db.QueryRowContext(ctx, "SELECT mission_id, started_at, hints, wave, budget_ms, baseline, sim, powers, coop FROM active_mission").
+		Scan(&a.MissionID, &started, &a.Hints, &a.Wave, &budget, &a.Baseline, &a.Sim, &powers, &coop)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err == nil && len(powers) > 0 {
 		err = json.Unmarshal(powers, &a.Powers)
+	}
+	if err == nil && len(coop) > 0 {
+		err = json.Unmarshal(coop, &a.Coop)
 	}
 	a.StartedAt = time.Unix(started, 0)
 	a.Budget = time.Duration(budget) * time.Millisecond

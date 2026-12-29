@@ -1,0 +1,145 @@
+apiVersion: kubesouls/v1
+kind: Mission
+metadata:
+  id: coop-big-release
+  world: 2
+spec:
+  mode: live
+  difficulty: 2
+  skills: [configmaps, services, networkpolicies, rbac, rollouts]
+  estimatedMinutes: 15
+  budget:
+    limits: { cpu: 300m, memory: 192Mi }
+  title:
+    it: "Il Grande Rilascio"
+    en: "The Big Release"
+  briefing:
+    it: "Domani apre il negozio più atteso del regno, e il marketing ha già stampato i volantini con la data. `storefront` deve chiamare `orders`, e `orders` deve chiamare `catalog`. Per ora nessuno chiama nessuno. Un Dev, un Platform, zero riunioni: forse è la volta buona."
+    en: "Tomorrow the most awaited shop of the realm opens, and marketing has already printed the date on the flyers. `storefront` must call `orders`, and `orders` must call `catalog`. For now nobody calls anybody. One Dev, one Platform, zero meetings: this might just work."
+  coop:
+    errorBudgetSeconds: 480   # only the last phase uses it
+    phases:
+      - title:
+          it: "Prima dell'apertura"
+          en: "Before the Opening"
+        setup: [manifests/phase-1.yaml]
+        tasks:
+          - id: open-the-catalog
+            role: dev
+            title:
+              it: "Fai partire `catalog`"
+              en: "Get `catalog` started"
+            checks:
+              - { type: httpGet, service: catalog, port: 80, expectStatus: 200 }
+            hints:
+              - it: "Il pod di `catalog` esiste, ma il suo container non è mai partito. `kubectl describe pod` dice che cosa sta aspettando."
+                en: "The pod of `catalog` exists, but its container never started. `kubectl describe pod` says what it is waiting for."
+              - it: "Cerca una chiave che non c'è. Confronta quella che il Deployment chiede con `kubectl get configmap catalog-pages -o yaml`."
+                en: "It looks for a key that is not there. Compare the one the Deployment asks for with `kubectl get configmap catalog-pages -o yaml`."
+              - it: "Aggiungi la chiave `cover` con `kubectl edit configmap catalog-pages`. Il pod riprova da solo."
+                en: "Add the key `cover` with `kubectl edit configmap catalog-pages`. The pod tries again by itself."
+            solution: solutions/open-the-catalog.sh
+          - id: open-the-door
+            role: platform
+            title:
+              it: "Collega il Service `storefront` ai suoi pod"
+              en: "Connect the Service `storefront` to its pods"
+            checks:
+              - { type: serviceRoutes, service: storefront, selector: "app=storefront", min: 1 }
+            hints:
+              - it: "Il pod di `storefront` sta bene. È il suo Service a non trovare nessuno: guarda `kubectl get endpointslices`."
+                en: "The pod of `storefront` is fine. Its Service finds nobody: look at `kubectl get endpointslices`."
+              - it: "Confronta il selector di `kubectl describe service storefront` con le label di `kubectl get pods --show-labels`."
+                en: "Compare the selector in `kubectl describe service storefront` with the labels in `kubectl get pods --show-labels`."
+              - it: "Il selector deve essere `app: storefront`. Correggilo con `kubectl edit service storefront`."
+                en: "The selector must be `app: storefront`. Fix it with `kubectl edit service storefront`."
+            solution: solutions/open-the-door.sh
+      - title:
+          it: "Le ultime carte"
+          en: "The Last Papers"
+        setup: [manifests/phase-2.yaml]
+        tasks:
+          - id: badge-for-orders
+            role: dev
+            title:
+              it: "Dai a `orders` la label che apre `catalog`"
+              en: "Give `orders` the label that opens `catalog`"
+            checks:
+              - { type: podsReady, selector: "app=orders,badge=catalog", min: 1 }
+              - { type: httpGet, service: orders, port: 80, expectStatus: 200 }
+            hints:
+              - it: "`orders` è sano ma risponde 502: `catalog` non lo fa entrare. Il buttafuori è una NetworkPolicy."
+                en: "`orders` is healthy but answers 502: `catalog` does not let it in. The bouncer is a NetworkPolicy."
+              - it: "`kubectl describe networkpolicy catalog-door` elenca la label che i pod devono avere. Puoi leggerla anche se non puoi cambiarla."
+                en: "`kubectl describe networkpolicy catalog-door` lists the label that the pods must have. You can read it even if you cannot change it."
+              - it: "Aggiungi `badge: catalog` alle label del template, in `spec.template.metadata.labels`, con `kubectl edit deployment orders`. Su un pod già vivo durerebbe fino al prossimo riavvio."
+                en: "Add `badge: catalog` to the labels of the template, in `spec.template.metadata.labels`, with `kubectl edit deployment orders`. On a living pod it would last until the next restart."
+            solution: solutions/badge-for-orders.sh
+          - id: papers-for-orders
+            role: platform
+            title:
+              it: "Permetti a `orders` di leggere la sua configurazione, e niente di più"
+              en: "Let `orders` read its configuration, and nothing more"
+            checks:
+              - { type: accessAllowed, serviceAccount: orders, verb: get, resource: configmaps, allowed: true }
+              - { type: accessAllowed, serviceAccount: orders, verb: delete, resource: configmaps, allowed: false }
+            hints:
+              - it: "Il ServiceAccount `orders` esiste, ma nessuno gli ha mai concesso niente. Servono due oggetti: uno dice che cosa si può fare, l'altro chi può farlo."
+                en: "The ServiceAccount `orders` exists, but nobody has ever granted it anything. You need two objects: one says what may be done, the other who may do it."
+              - it: "Il primo: `kubectl create role config-reader --verb=get --resource=configmaps`."
+                en: "The first: `kubectl create role config-reader --verb=get --resource=configmaps`."
+              - it: "Il secondo: `kubectl create rolebinding orders-reads --role=config-reader --serviceaccount=NAMESPACE:orders`. Il namespace è quello del tuo contesto: `kubectl config view --minify`."
+                en: "The second: `kubectl create rolebinding orders-reads --role=config-reader --serviceaccount=NAMESPACE:orders`. The namespace is the one of your context: `kubectl config view --minify`."
+            solution: solutions/papers-for-orders.sh
+      - title:
+          it: "Si alza il sipario"
+          en: "Curtain Up"
+        setup: [manifests/phase-3.yaml]
+        tasks:
+          - id: undo-the-release
+            role: dev
+            title:
+              it: "Annulla l'ultima release di `storefront`"
+              en: "Undo the last release of `storefront`"
+            checks:
+              - { type: rolloutComplete, deployment: storefront, min: 1 }
+            hints:
+              - it: "Il pod nuovo non riesce a scaricare la sua immagine, e quello vecchio è già andato via."
+                en: "The new pod cannot pull its image, and the old one has already left."
+              - it: "`kubectl rollout history deployment/storefront` mostra le release. Quella prima funzionava."
+                en: "`kubectl rollout history deployment/storefront` shows the releases. The one before worked."
+              - it: "`kubectl rollout undo deployment/storefront`. Le spiegazioni al marketing dopo."
+                en: "`kubectl rollout undo deployment/storefront`. Marketing gets the explanations later."
+            solution: solutions/undo-the-release.sh
+          - id: right-dock
+            role: platform
+            title:
+              it: "Manda `orders` alla porta giusta"
+              en: "Send `orders` to the right port"
+            checks:
+              - { type: serviceRoutes, service: orders, selector: "app=orders", targetPort: 8080, min: 1 }
+            hints:
+              - it: "Il Service `orders` trova il suo pod, ma bussa dove non risponde nessuno."
+                en: "The Service `orders` finds its pod, but knocks where nobody answers."
+              - it: "Confronta la `targetPort` del Service con la `containerPort` del pod."
+                en: "Compare the `targetPort` of the Service with the `containerPort` of the pod."
+              - it: "Con `kubectl edit service orders` riporta `targetPort` a 8080."
+                en: "With `kubectl edit service orders` bring `targetPort` back to 8080."
+            solution: solutions/right-dock.sh
+    goal:
+      title:
+        it: "`storefront` risponde 200 per 30 secondi"
+        en: "`storefront` answers 200 for 30 seconds"
+      checks:
+        - { type: httpGet, service: storefront, port: 80, expectStatus: 200 }
+      stableForSeconds: 30
+  stableForSeconds: 3
+  debrief:
+    cause:
+      it: "Sei guasti piccoli, tre per ruolo: una chiave mancante, un selector sbagliato, una label dimenticata, un permesso mai concesso, un'immagine mai pubblicata e una porta sbagliata. Nessuno era grave, e insieme tenevano chiuso il negozio."
+      en: "Six small faults, three for each role: a missing key, a wrong selector, a forgotten label, a permission never granted, an image never published and a wrong port. None of them was serious, and together they kept the shop closed."
+    fix:
+      it: "Il Dev ha curato ciò che gira, il Platform ciò che collega e autorizza. `kubectl rollout undo` riporta un Deployment alla release precedente senza sapere che cosa c'era dentro: è il motivo per cui la si tiene."
+      en: "The Dev took care of what runs, the Platform of what connects and authorizes. `kubectl rollout undo` brings a Deployment back to the release before without knowing what was in it: that is why you keep it."
+    command: "kubectl rollout history deployment/storefront"
+  docs: https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#rolling-back-a-deployment

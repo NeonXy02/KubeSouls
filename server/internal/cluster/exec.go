@@ -13,9 +13,10 @@ import (
 
 // Shell opens an interactive shell in the toolbox, never in this pod: here
 // the player would inherit the server's permissions. env holds NAME=value.
-func (c *Cluster) Shell(ctx context.Context, env []string, stdin io.Reader, stdout io.Writer, sizes remotecommand.TerminalSizeQueue) error {
+// RBAC allows two pods: the toolbox and, in the co-op mode, that of the guest.
+func (c *Cluster) Shell(ctx context.Context, pod string, env []string, stdin io.Reader, stdout io.Writer, sizes remotecommand.TerminalSizeQueue) error {
 	req := c.kube.CoreV1().RESTClient().Post().
-		Resource("pods").Namespace(c.cfg.System).Name(c.cfg.ToolboxPod).SubResource("exec").
+		Resource("pods").Namespace(c.cfg.System).Name(pod).SubResource("exec").
 		VersionedParams(&corev1.PodExecOptions{
 			Container: c.cfg.ToolboxContainer,
 			Command:   slices.Concat([]string{"env", "TERM=xterm-256color"}, env, []string{"bash", "--rcfile", "/etc/kubesouls/bashrc"}),

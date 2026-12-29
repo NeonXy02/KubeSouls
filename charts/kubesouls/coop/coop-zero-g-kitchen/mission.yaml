@@ -1,0 +1,166 @@
+apiVersion: kubesouls/v1
+kind: Mission
+metadata:
+  id: coop-zero-g-kitchen
+  world: 5
+spec:
+  mode: live
+  difficulty: 4
+  skills: [probes, jobs, rolebindings, scheduling, networkpolicies]
+  estimatedMinutes: 18
+  budget:
+    limits: { cpu: 400m, memory: 256Mi }
+  title:
+    it: "Cucina a gravità zero"
+    en: "The Zero-G Kitchen"
+  briefing:
+    it: "Il ristorante orbitale ha una stella, e non è quella della guida: è quella attorno a cui gira. `waiter` prende le comande e le passa a `kitchen`, che prende gli ingredienti da `pantry`. Il critico attracca tra poco, la zuppa è sul soffitto."
+    en: "The orbital restaurant has one star, and not from the guide: it is the one it orbits. `waiter` takes the orders and hands them to `kitchen`, which takes the ingredients from `pantry`. The critic docks soon, and the soup is on the ceiling."
+  coop:
+    errorBudgetSeconds: 540   # only the last phase uses it
+    phases:
+      - title:
+          it: "Allacciare i grembiuli"
+          en: "Fasten Your Aprons"
+        setup: [manifests/phase-1.yaml]
+        tasks:
+          - id: pantry-ready
+            role: dev
+            title:
+              it: "Convinci `pantry` di essere pronta"
+              en: "Convince `pantry` that it is ready"
+            checks:
+              - { type: httpGet, service: pantry, port: 80, expectStatus: 200 }
+            hints:
+              - it: "Il pod di `pantry` gira, ma resta `0/1`. Qualcuno gli fa la domanda sbagliata."
+                en: "The pod of `pantry` runs, but stays `0/1`. Someone asks it the wrong question."
+              - it: "Gli eventi di `kubectl describe pod` dicono che cosa risponde alla readiness probe. I log dicono dove risponde bene."
+                en: "The events in `kubectl describe pod` say what it answers to the readiness probe. The logs say where it answers well."
+              - it: "In `kubectl edit deployment pantry` il `path` della probe deve essere `/healthz`."
+                en: "In `kubectl edit deployment pantry` the `path` of the probe must be `/healthz`."
+            solution: solutions/pantry-ready.sh
+          - id: kitchen-hatch
+            role: platform
+            title:
+              it: "Apri il passavivande di `kitchen`"
+              en: "Open the serving hatch of `kitchen`"
+            checks:
+              - { type: serviceRoutes, service: kitchen, selector: "app=kitchen", targetPort: 8080, min: 1 }
+            hints:
+              - it: "Il Service `kitchen` ha un endpoint, ma la porta è di fantasia."
+                en: "The Service `kitchen` has an endpoint, but the port is pure fantasy."
+              - it: "La porta vera è nella `containerPort` del pod: `kubectl describe pod -l app=kitchen`."
+                en: "The real port is the `containerPort` of the pod: `kubectl describe pod -l app=kitchen`."
+              - it: "In `kubectl edit service kitchen` metti `targetPort: 8080`."
+                en: "In `kubectl edit service kitchen` set `targetPort: 8080`."
+            solution: solutions/kitchen-hatch.sh
+      - title:
+          it: "La linea si scalda"
+          en: "The Line Heats Up"
+        setup: [manifests/phase-2.yaml]
+        tasks:
+          - id: prep-work
+            role: dev
+            title:
+              it: "Correggi il CronJob `prep` e fallo girare una volta"
+              en: "Fix the CronJob `prep` and run it once"
+            checks:
+              - { type: jobComplete, selector: "app=prep" }
+            hints:
+              - it: "Il CronJob parte alle 5, e a quell'ora il critico dorme. Un Job si può lanciare subito: `kubectl create job prep-now --from=cronjob/prep`."
+                en: "The CronJob starts at 5, when the critic is asleep. You can launch a Job right now: `kubectl create job prep-now --from=cronjob/prep`."
+              - it: "Così com'è fallisce: `kubectl logs job/prep-now` si lamenta di un comando sconosciuto."
+                en: "As it is, it fails: `kubectl logs job/prep-now` complains about an unknown command."
+              - it: "In `kubectl edit cronjob prep` metti `args: [task]`, poi crea un Job con un nome nuovo."
+                en: "In `kubectl edit cronjob prep` set `args: [task]`, then create a Job with a new name."
+            solution: solutions/prep-work.sh
+          - id: chef-permission
+            role: platform
+            title:
+              it: "Dai allo `chef` i permessi finiti allo stagista"
+              en: "Give the `chef` the permissions that went to the intern"
+            checks:
+              - { type: accessAllowed, serviceAccount: chef, verb: list, resource: pods, allowed: true }
+              - { type: accessAllowed, serviceAccount: chef, verb: delete, resource: pods, allowed: false }
+            hints:
+              - it: "Il Role va bene. Il problema è a chi è assegnato."
+                en: "The Role is fine. The problem is who has it."
+              - it: "`kubectl describe rolebinding chef-counts-heads` mostra il ServiceAccount che lo riceve."
+                en: "`kubectl describe rolebinding chef-counts-heads` shows the ServiceAccount that gets it."
+              - it: "In `kubectl edit rolebinding chef-counts-heads` il soggetto deve chiamarsi `chef`."
+                en: "In `kubectl edit rolebinding chef-counts-heads` the subject must be called `chef`."
+            solution: solutions/chef-permission.sh
+      - title:
+          it: "Il critico è attraccato"
+          en: "The Critic Has Docked"
+        setup: [manifests/phase-3.yaml]
+        tasks:
+          - id: kitchen-orbit
+            role: dev
+            title:
+              it: "Trova un posto a `kitchen`, anche senza gravità"
+              en: "Find `kitchen` a place, even without gravity"
+            checks:
+              - { type: rolloutComplete, deployment: kitchen, min: 1 }
+            hints:
+              - it: "`kitchen` è `Pending`: nessun nodo le va bene. `kubectl describe pod` spiega che cosa pretende."
+                en: "`kitchen` is `Pending`: no node is good enough. `kubectl describe pod` explains what it demands."
+              - it: "Un `nodeSelector` cerca un nodo con la gravità accesa. Toglilo con `kubectl edit deployment kitchen`, o annulla la release."
+                en: "A `nodeSelector` looks for a node with gravity turned on. Remove it with `kubectl edit deployment kitchen`, or undo the release."
+            solution: solutions/kitchen-orbit.sh
+          - id: pantry-shelves
+            role: dev
+            title:
+              it: "Riporta `pantry` ad ascoltare dove tutti la cercano"
+              en: "Get `pantry` to listen where everyone looks for it"
+            checks:
+              - { type: httpGet, service: pantry, port: 80, expectStatus: 200 }
+            hints:
+              - it: "I log di `pantry` dicono su quale porta ascolta. La probe bussa a un'altra."
+                en: "The logs of `pantry` say which port it listens on. The probe knocks on another."
+              - it: "Togli la variabile di troppo: `kubectl set env deployment/pantry PORT-`. Il trattino finale la elimina."
+                en: "Remove the extra variable: `kubectl set env deployment/pantry PORT-`. The final dash deletes it."
+            solution: solutions/pantry-shelves.sh
+          - id: pantry-policy
+            role: platform
+            title:
+              it: "Fai passare `kitchen` dallo sportello di `pantry`"
+              en: "Let `kitchen` through the hatch of `pantry`"
+            checks:
+              - { type: policyAllows, from: "app=kitchen", to: "app=pantry", port: 8080 }
+            hints:
+              - it: "La NetworkPolicy ammette `kitchen`, ma su una porta che il pod non usa."
+                en: "The NetworkPolicy admits `kitchen`, but on a port that the pod does not use."
+              - it: "Conta la porta del container, 8080, non quella del Service. Correggila con `kubectl edit networkpolicy pantry-hatch`."
+                en: "The port of the container counts, 8080, not the one of the Service. Fix it with `kubectl edit networkpolicy pantry-hatch`."
+            solution: solutions/pantry-policy.sh
+          - id: waiter-service
+            role: platform
+            title:
+              it: "Rimanda i clienti da `waiter`, non dal robot"
+              en: "Send the customers to `waiter`, not to the robot"
+            checks:
+              - { type: serviceRoutes, service: waiter, selector: "app=waiter", min: 1 }
+            hints:
+              - it: "Il Service `waiter` cerca pod con un'altra label."
+                en: "The Service `waiter` looks for pods with another label."
+              - it: "In `kubectl edit service waiter` il selector deve essere `app: waiter`."
+                en: "In `kubectl edit service waiter` the selector must be `app: waiter`."
+            solution: solutions/waiter-service.sh
+    goal:
+      title:
+        it: "`waiter` serve il critico per 30 secondi di fila"
+        en: "`waiter` serves the critic for 30 seconds in a row"
+      checks:
+        - { type: httpGet, service: waiter, port: 80, expectStatus: 200 }
+      stableForSeconds: 30
+  stableForSeconds: 3
+  debrief:
+    cause:
+      it: "Una probe che chiedeva la pagina sbagliata, una porta inventata, un CronJob con un refuso, un permesso dato allo stagista, un nodo con la gravità accesa, una dispensa che ascoltava altrove, e una NetworkPolicy che confondeva la porta del Service con quella del pod."
+      en: "A probe that asked for the wrong page, a made-up port, a CronJob with a typo, a permission given to the intern, a node with gravity turned on, a pantry that listened somewhere else, and a NetworkPolicy that took the port of the Service for the one of the pod."
+    fix:
+      it: "Una NetworkPolicy guarda il traffico quando arriva al pod, quindi conta la porta del container, non quella del Service. È il genere di dettaglio che si impara una volta sola, di solito di notte."
+      en: "A NetworkPolicy looks at the traffic when it reaches the pod, so the port of the container counts, not the one of the Service. It is the kind of detail you learn only once, usually at night."
+    command: "kubectl get pods,services,networkpolicies"
+  docs: https://kubernetes.io/docs/concepts/services-networking/network-policies/

@@ -1,4 +1,7 @@
 {{- $ns := .Values.namespaces.system -}}
+{{- /* An upgrade does not take the shell away from a guest who is playing. */ -}}
+{{- $guests := 0 -}}
+{{- with lookup "apps/v1" "StatefulSet" $ns "toolbox-guest" }}{{ $guests = .spec.replicas | int }}{{ end -}}
 # kubectl settings of the player: the arena is the default namespace.
 apiVersion: v1
 kind: ConfigMap
@@ -8,7 +11,10 @@ metadata:
   labels:
     {{- include "kubesouls.labels" . | nindent 4 }}
 data:
-  config: |
+  {{- /* config is for who plays alone. In a co-op game the shell uses the file
+  of its role, which acts as a ServiceAccount of the arena. */}}
+  {{- range $file := list "config" "dev" "platform" }}
+  {{ $file }}: |
     apiVersion: v1
     kind: Config
     clusters:
@@ -20,10 +26,14 @@ data:
       - name: player
         user:
           tokenFile: /var/run/secrets/kubernetes.io/serviceaccount/token
+          {{- if ne $file "config" }}
+          as: system:serviceaccount:{{ $.Values.namespaces.arena }}:kubesouls-{{ $file }}
+          {{- end }}
     contexts:
       - name: arena
-        context: { cluster: here, user: player, namespace: {{ .Values.namespaces.arena }} }
+        context: { cluster: here, user: player, namespace: {{ $.Values.namespaces.arena }} }
     current-context: arena
+  {{- end }}
 ---
 apiVersion: apps/v1
 kind: StatefulSet
@@ -71,5 +81,57 @@ spec:
           emptyDir: { sizeLimit: 64Mi }
         - name: tmp
           emptyDir: { sizeLimit: 64Mi }
+        - name: kubeconfig
+          configMap: { name: toolbox-kubeconfig }
+---
+# The shell of a co-op guest. It exists only while a room is open: the server
+# scales it to one, and may scale nothing else.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: toolbox-guest
+  namespace: {{ $ns }}
+  labels:
+    {{- include "kubesouls.labels" . | nindent 4 }}
+    app.kubernetes.io/component: toolbox-guest
+spec:
+  replicas: {{ $guests }}
+  serviceName: toolbox-guest
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: toolbox-guest
+  template:
+    metadata:
+      labels:
+        {{- include "kubesouls.labels" . | nindent 8 }}
+        app.kubernetes.io/component: toolbox-guest
+    spec:
+      serviceAccountName: guest
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 5
+      securityContext:
+        {{- include "kubesouls.podSecurity" . | nindent 8 }}
+      containers:
+        - name: toolbox
+          image: {{ include "kubesouls.image" (list . "toolbox") }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- include "kubesouls.containerSecurity" . | nindent 12 }}
+          env:
+            - { name: KUBECONFIG, value: /etc/kubesouls/kube/dev }
+            - { name: GOMEMLIMIT, value: 56MiB }   # kubectl and kubecolor share the limit
+          resources:
+            requests: { cpu: 25m, memory: 32Mi }
+            limits: { cpu: 125m, memory: 128Mi }
+          volumeMounts:
+            - { name: home, mountPath: /home/player }
+            - { name: tmp, mountPath: /tmp }
+            - { name: kubeconfig, mountPath: /etc/kubesouls/kube, readOnly: true }
+      volumes:
+        - name: home
+          emptyDir: { sizeLimit: 32Mi }
+        - name: tmp
+          emptyDir: { sizeLimit: 32Mi }
         - name: kubeconfig
           configMap: { name: toolbox-kubeconfig }

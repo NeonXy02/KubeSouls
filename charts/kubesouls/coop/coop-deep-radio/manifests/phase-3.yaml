@@ -1,0 +1,81 @@
+# A new release of the studio needs more memory than it may have. The policy of the
+# mixer knows the old studio, and the Service of the antenna wants a label that no pod has.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mixer-cable
+spec:
+  podSelector:
+    matchLabels:
+      app: mixer
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: studio-old
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: antenna
+spec:
+  selector:
+    app: antenna
+    signal: stereo
+  ports:
+    - port: 80
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: studio
+  annotations:
+    kubesouls.io/release: "true"
+    kubernetes.io/change-cause: "surround sound"
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: studio
+  template:
+    metadata:
+      labels:
+        app: studio
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 2
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: ${WORKLOAD_IMAGE}
+          imagePullPolicy: IfNotPresent
+          args: [serve]
+          env:
+            - name: UPSTREAM
+              value: "http://mixer"
+            - name: MEMORY_MIB
+              value: "40"
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            periodSeconds: 2
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests: { cpu: 25m, memory: 16Mi }
+            limits: { cpu: 100m, memory: 20Mi }

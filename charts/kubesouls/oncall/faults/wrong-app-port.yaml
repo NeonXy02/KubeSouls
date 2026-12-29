@@ -3,6 +3,7 @@ kind: Fault
 id: wrong-app-port
 stage: ready
 area: networking
+role: dev
 conflicts:
   - with: wrong-target-port
     because:

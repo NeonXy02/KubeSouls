@@ -1,6 +1,6 @@
-{{- /* One ConfigMap for each mission directory, so that the 1 MiB limit of a
+{{- /* One ConfigMap for each mission directory, for one player or for two, so that the 1 MiB limit of a
 ConfigMap applies to a mission and not to the campaign. Solutions stay out. */ -}}
-{{- range $path, $_ := .Files.Glob "missions/*/mission.yaml" }}
+{{- range $path, $_ := .Files.Glob "{missions,coop}/*/mission.yaml" }}
 {{- $dir := dir $path }}
 ---
 apiVersion: v1

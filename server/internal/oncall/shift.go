@@ -92,9 +92,16 @@ func (l *Library) Code(difficulty int, seed uint32) string {
 }
 
 func (l *Library) parse(code string) (level Level, seed uint32, err error) {
-	code = strings.NewReplacer("O", "0", "I", "1", "L", "1").Replace(strings.ToUpper(strings.TrimSpace(code)))
+	return parse(clean(code), l.print, levels)
+}
+
+func clean(code string) string {
+	return strings.NewReplacer("O", "0", "I", "1", "L", "1").Replace(strings.ToUpper(strings.TrimSpace(code)))
+}
+
+func parse(code, print string, levels []Level) (level Level, seed uint32, err error) {
 	head, tail, ok := strings.Cut(code, "-")
-	if !ok || len(head) != 3 || len(tail) != seedChars || head[:2] != l.print {
+	if !ok || len(head) != 3 || len(tail) != seedChars || head[:2] != print {
 		return level, 0, ErrCode
 	}
 	d := int(head[2] - '0')
@@ -152,8 +159,9 @@ type app struct {
 	faults []*Fault
 }
 
-// plan spreads the faults over the applications, as the matrix allows.
-func (l *Library) plan(level Level, d *dice) ([]app, error) {
+// plan spreads the faults over the applications, as the matrix allows. With
+// roles, the first fault is for the first role, and so on in turn.
+func (l *Library) plan(level Level, d *dice, roles ...string) ([]app, error) {
 	apps := make([]app, level.Services)
 	for i, name := range shuffled(d, names)[:level.Services] {
 		apps[i].name = name
@@ -164,7 +172,7 @@ func (l *Library) plan(level Level, d *dice) ([]app, error) {
 	for i := range level.Faults {
 		at := &apps[i%broken] // the last ones go on top of the first
 		pick := slices.IndexFunc(pool, func(f *Fault) bool {
-			return !slices.ContainsFunc(used, func(o *Fault) bool { return SameShift(f, o) != nil }) &&
+			return (len(roles) == 0 || f.Role == roles[i%len(roles)]) && !slices.ContainsFunc(used, func(o *Fault) bool { return SameShift(f, o) != nil }) &&
 				!slices.ContainsFunc(at.faults, func(o *Fault) bool { return SameApp(f, o) != nil }) &&
 				// Leave room for a second fault where one has to come.
 				!(i < level.stacked && f.Alone != nil)
@@ -190,7 +198,13 @@ func (l *Library) Generate(code string) (*mission.Mission, error) {
 	if err != nil {
 		return nil, err
 	}
-	code = l.Code(level.Difficulty, seed)
+	return l.assemble(l.Code(level.Difficulty, seed), level, apps, &d)
+}
+
+// assemble writes the mission of a shift. The dice go on from the plan.
+func (l *Library) assemble(code string, level Level, apps []app, dice *dice) (*mission.Mission, error) {
+	d := *dice
+	defer func() { *dice = d }()
 	shift := &mission.Shift{Code: code, Difficulty: level.Difficulty, Liars: level.Liars}
 	m := &mission.Mission{APIVersion: "kubesouls/v1", Kind: "Mission", Shift: shift}
 	m.Metadata = mission.Metadata{ID: Prefix + code, World: level.Difficulty} // the reward grows with the difficulty

@@ -3,6 +3,7 @@ kind: Fault
 id: pending-claim
 stage: schedule
 area: storage
+role: platform
 requires: storageClass
 alone:
   it: "La soluzione ferma e ricrea l'applicazione."
@@ -44,6 +45,20 @@ solve: |
         storage: 100Mi
   YAML
   kubectl scale deployment ${APP} --replicas=1
+duo:   # no pod runs yet, so the claim can go without stopping anything
+  solve: |
+    kubectl delete pvc ${APP}-data
+    kubectl apply -f - <<'YAML'
+    apiVersion: v1
+    kind: PersistentVolumeClaim
+    metadata:
+      name: ${APP}-data
+    spec:
+      accessModes: [ReadWriteOnce]
+      resources:
+        requests:
+          storage: 100Mi
+    YAML
 hints:
   - it: "`${APP}` aspetta un disco che non arriva."
     en: "`${APP}` is waiting for a disk that does not come."

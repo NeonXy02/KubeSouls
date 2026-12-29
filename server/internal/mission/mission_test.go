@@ -57,6 +57,65 @@ func TestShippedMissionsAreValidAndWithinQuota(t *testing.T) {
 	}
 }
 
+// What the format of the co-op missions promises: something to do for both in
+// every phase, a goal, hints and solutions for every task.
+func TestShippedCoopMissions(t *testing.T) {
+	dir := filepath.Join(chart, "coop")
+	ms, err := LoadAll(dir, vars, quotas(t)["arena"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ms) < 3 {
+		t.Errorf("only %d co-op missions", len(ms))
+	}
+	for _, m := range ms {
+		if len(m.Waves) != len(m.Spec.Coop.Phases) || !m.Burns(len(m.Waves)) || m.Burns(1) {
+			t.Errorf("%s: %d waves, budget from the first one: %v", m.Metadata.ID, len(m.Waves), m.Burns(1))
+		}
+		for _, w := range m.Waves {
+			for _, x := range w.Tasks {
+				if _, err := os.Stat(filepath.Join(dir, m.Metadata.ID, x.Solution)); err != nil {
+					t.Error(err)
+				}
+			}
+		}
+		if n := len(m.Checks(len(m.Waves), false)); n != len(m.Waves[len(m.Waves)-1].Checks) {
+			t.Errorf("%s: the last phase looks at %d checks", m.Metadata.ID, n)
+		}
+	}
+}
+
+func TestLoadRejectsBadCoopMissions(t *testing.T) {
+	for name, c := range map[string]struct{ old, new, want string }{
+		"idle role":     {"role: platform", "role: dev", "nothing to do"},
+		"unknown role":  {"role: platform", "role: manager", "role"},
+		"wrong id":      {"id: coop-big-release", "id: w2-m1-big-release", "coop id"},
+		"same task":     {"id: open-the-door", "id: open-the-catalog", "defined twice"},
+		"hints outside": {"  mode: live", "  mode: live\n  hints: [{it: a, en: b}]", "oneOf"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.CopyFS(dir, os.DirFS(filepath.Join(chart, "coop/coop-big-release"))); err != nil {
+				t.Fatal(err)
+			}
+			file := filepath.Join(dir, "mission.yaml")
+			b, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(b), c.old) {
+				t.Fatalf("%q not found", c.old)
+			}
+			if err := os.WriteFile(file, []byte(strings.Replace(string(b), c.old, c.new, 1)), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := Load(dir, vars, quotas(t)["arena"]); err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("got %v, want an error with %q", err, c.want)
+			}
+		})
+	}
+}
+
 func TestLoadRejectsBadMissions(t *testing.T) {
 	src := filepath.Join(chart, "missions/w1-m1-wrong-tag")
 	good, err := os.ReadFile(filepath.Join(src, "mission.yaml"))

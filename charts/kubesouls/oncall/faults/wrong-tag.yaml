@@ -3,6 +3,7 @@ kind: Fault
 id: wrong-tag
 stage: start
 area: delivery
+role: dev
 inject:
   deployment:
     - { op: replace, path: "/spec/template/spec/containers/0/image", value: "${WORKLOAD_REPO}:${WORKLOAD_TAG}-final-v2" }

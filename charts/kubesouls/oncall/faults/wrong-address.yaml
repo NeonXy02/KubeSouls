@@ -3,6 +3,7 @@ kind: Fault
 id: wrong-address
 stage: network
 area: networking
+role: dev
 database: true   # adds db.yaml
 inject:
   deployment:

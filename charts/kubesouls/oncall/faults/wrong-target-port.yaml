@@ -3,6 +3,7 @@ kind: Fault
 id: wrong-target-port
 stage: network
 area: networking
+role: platform
 inject:
   service:
     - { op: replace, path: "/spec/ports/0/targetPort", value: 8081 }

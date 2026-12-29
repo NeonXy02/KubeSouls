@@ -3,6 +3,7 @@ kind: Fault
 id: impatient-liveness
 stage: crash
 area: delivery
+role: dev
 conflicts:
   - with: wrong-app-port
     because:

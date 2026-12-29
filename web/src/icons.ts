@@ -1,3 +1,4 @@
+import arrowRight from "pixelarticons/svg/arrow-right.svg?raw";
 import bookOpen from "pixelarticons/svg/book-open.svg?raw";
 import box from "pixelarticons/svg/box.svg?raw";
 import bug from "pixelarticons/svg/bug.svg?raw";
@@ -8,11 +9,14 @@ import check from "pixelarticons/svg/check.svg?raw";
 import circle from "pixelarticons/svg/circle.svg?raw";
 import clock from "pixelarticons/svg/clock.svg?raw";
 import close from "pixelarticons/svg/close.svg?raw";
+import code from "pixelarticons/svg/code.svg?raw";
 import coins from "pixelarticons/svg/coins.svg?raw";
 import copy from "pixelarticons/svg/copy.svg?raw";
 import crown from "pixelarticons/svg/crown.svg?raw";
 import database from "pixelarticons/svg/database.svg?raw";
+import doorClosed from "pixelarticons/svg/door-closed.svg?raw";
 import fire from "pixelarticons/svg/fire.svg?raw";
+import flagIcon from "pixelarticons/svg/flag.svg?raw";
 import gift from "pixelarticons/svg/gift.svg?raw";
 import globe from "pixelarticons/svg/globe.svg?raw";
 import heart from "pixelarticons/svg/heart.svg?raw";
@@ -20,11 +24,14 @@ import hourglass from "pixelarticons/svg/hourglass.svg?raw";
 import key from "pixelarticons/svg/key.svg?raw";
 import lightbulb from "pixelarticons/svg/lightbulb.svg?raw";
 import lock from "pixelarticons/svg/lock.svg?raw";
+import login from "pixelarticons/svg/login.svg?raw";
 import logout from "pixelarticons/svg/logout.svg?raw";
 import map from "pixelarticons/svg/map.svg?raw";
+import message from "pixelarticons/svg/message.svg?raw";
 import moon from "pixelarticons/svg/moon.svg?raw";
 import pause from "pixelarticons/svg/pause.svg?raw";
 import play from "pixelarticons/svg/play.svg?raw";
+import plug from "pixelarticons/svg/plug.svg?raw";
 import radio from "pixelarticons/svg/radio.svg?raw";
 import reload from "pixelarticons/svg/reload.svg?raw";
 import robot from "pixelarticons/svg/robot.svg?raw";
@@ -34,6 +41,7 @@ import shield from "pixelarticons/svg/shield.svg?raw";
 import shirt from "pixelarticons/svg/shirt.svg?raw";
 import siren from "pixelarticons/svg/siren.svg?raw";
 import skull from "pixelarticons/svg/skull.svg?raw";
+import sliders from "pixelarticons/svg/sliders.svg?raw";
 import snowflake from "pixelarticons/svg/snowflake.svg?raw";
 import speedFast from "pixelarticons/svg/speed-fast.svg?raw";
 import star from "pixelarticons/svg/star.svg?raw";
@@ -47,6 +55,7 @@ import trendingUp from "pixelarticons/svg/trending-up.svg?raw";
 import trophy from "pixelarticons/svg/trophy.svg?raw";
 import tv from "pixelarticons/svg/tv.svg?raw";
 import undo from "pixelarticons/svg/undo.svg?raw";
+import userPlus from "pixelarticons/svg/user-plus.svg?raw";
 import users from "pixelarticons/svg/users.svg?raw";
 import volume3 from "pixelarticons/svg/volume-3.svg?raw";
 import volumeX from "pixelarticons/svg/volume-x.svg?raw";
@@ -61,6 +70,7 @@ import type { AchievementId, UpgradeId } from "./types";
 // hidden from assistive technology.
 
 const icons = {
+  "arrow-right": arrowRight,
   "book-open": bookOpen,
   box,
   bug,
@@ -71,11 +81,14 @@ const icons = {
   circle,
   clock,
   close,
+  code,
   coins,
   copy,
   crown,
   database,
+  "door-closed": doorClosed,
   fire,
+  flag: flagIcon,
   gift,
   globe,
   heart,
@@ -83,11 +96,14 @@ const icons = {
   key,
   lightbulb,
   lock,
+  login,
   logout,
   map,
+  message,
   moon,
   pause,
   play,
+  plug,
   radio,
   reload,
   robot,
@@ -97,6 +113,7 @@ const icons = {
   shirt,
   siren,
   skull,
+  sliders,
   snowflake,
   "speed-fast": speedFast,
   star,
@@ -110,6 +127,7 @@ const icons = {
   trophy,
   tv,
   undo,
+  "user-plus": userPlus,
   users,
   "volume-3": volume3,
   "volume-x": volumeX,
@@ -146,8 +164,8 @@ const flags = {
 
 export const flag = (lang: keyof typeof flags): Element => drawing(flags[lang], "flag");
 
-/** The hero, or Bit, as they are on the map without a skin. */
-export function kenneySprite(name: "hero" | "bat"): HTMLElement {
+/** The hero, a friend or Bit, as they are on the map without a skin. */
+export function kenneySprite(name: "hero" | "friend" | "bat"): HTMLElement {
   const el = h("span", { class: `sprite ${name}`, "aria-hidden": "true" });
   el.style.backgroundImage = `url("${dungeonURL}")`;
   return el;

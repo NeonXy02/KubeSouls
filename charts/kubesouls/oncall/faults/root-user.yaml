@@ -3,6 +3,7 @@ kind: Fault
 id: root-user
 stage: start
 area: security
+role: dev
 inject:
   deployment:
     - { op: add, path: "/spec/template/spec/securityContext/runAsUser", value: 0 }

@@ -13,6 +13,7 @@ Un gioco per imparare Kubernetes riparando un cluster vero. Sei un pod in
 
 - **Campagna:** 6 mondi, 30 missioni, di cui 6 boss.
 - **Modalità On-Call:** turni generati, con codice condivisibile e sfida del giorno.
+- **Co-op per due:** un incidente, due ruoli, due computer. Nessuno dei due può finire da solo.
 - **Tutto vero:** i personaggi sono i pod del tuo cluster. Conta il risultato, non il
   comando.
 - **Educato:** al massimo 2 CPU e 2 GiB, nessuna telemetria, funziona senza Internet.
@@ -58,6 +59,60 @@ Ogni turno ha un codice, per esempio `XXX-XXXXXX`. Lo stesso codice dà sempre l
 stesso turno, anche a un'altra persona, purché la libreria dei guasti sia la
 stessa. Altrimenti il gioco rifiuta il codice, invece di dare un turno diverso.
 La sfida del giorno è uguale per tutti e cambia a mezzanotte UTC.
+
+## Co-op: in due sullo stesso cluster
+
+![Il falò: la stanza in cui i due giocatori si trovano](docs/img/coop-stanza.png)
+
+Uno **ospita** la partita sul proprio cluster, l'altro si **unisce** dal proprio
+computer. Servono due installazioni della stessa versione, sulla stessa rete locale.
+
+**Chi ospita** ferma `make play` e lancia:
+
+```bash
+make host
+```
+
+È come `make play`, e in più apre la porta 8443 alla rete locale. Il comando scrive
+l'indirizzo da dare all'amico. Poi, nel gioco: **Co-op**, si sceglie un username e si
+accende il falò.
+
+**Chi si unisce** usa il gioco come sempre, con `make play`. Va in **Co-op**, poi
+*Unisciti a un amico*, e scrive indirizzo, username e una password scelta da lui.
+
+La prima volta tutti e due vedono lo stesso codice: leggetelo a voce. Se è uguale, chi
+ospita fa entrare l'amico. Le volte dopo basta la password. Se il sistema chiede di
+accettare connessioni in entrata per `kubectl`, chi ospita deve consentirlo.
+
+| Ruolo | Modifica |
+|---|---|
+| **Dev** | Pod, Deployment, StatefulSet, Job, ConfigMap, Secret |
+| **Platform** | Service, NetworkPolicy, RBAC, ServiceAccount, PVC, HPA, PodDisruptionBudget |
+
+Tutti e due leggono tutto. Ci sono tre incidenti a fasi, e una fase si apre quando i
+compiti di quella prima sono finiti:
+
+- **Il Grande Rilascio**, difficoltà 2
+- **Radio Fondale**, difficoltà 3
+- **Cucina a gravità zero**, difficoltà 4
+
+Poi ci sono i turni On-Call per due, con i loro codici, che finiscono per `-2P`.
+
+![Una partita in due, con i compiti di ognuno e il terminale](docs/img/coop-partita.png)
+
+- **Le ricompense vanno a tutti e due**, ognuno nel proprio salvataggio.
+- **Se l'amico si disconnette** il tempo si ferma. Dopo 60 secondi chi ospita può
+  aspettare, chiudere, o andare avanti da solo con i due ruoli. L'amico può rientrare.
+- **Se la porta 8443 è occupata:** `make host COOP_PORT=8444`. L'indirizzo stampato
+  comprende già la porta.
+
+Che cosa può fare chi entra: lavorare nell'arena, e basta. La sua shell è in un pod a
+parte, che esiste solo mentre la stanza è aperta e raggiunge solo l'API di Kubernetes.
+Le password restano sul computer di chi ospita, come hash Argon2id, e la connessione
+è cifrata. Chi ospita può rimuovere un amico in ogni momento.
+
+Dai comunque l'indirizzo solo a persone di cui ti fidi, e su una rete tua. La divisione
+tra ruoli è una regola del gioco, non una barriera contro chi vuole barare.
 
 ## Il terminale
 
@@ -123,6 +178,9 @@ Tutte le missioni, un turno per ogni guasto e 10 turni difficili, su arm64:
 Su 1.35 e 1.36 la prova precede la divisione in due della NetworkPolicy di base.
 Le versioni dalla 0.6.0 in poi sono state provate per intero solo su 1.37.
 
+La co-op è stata provata tra due cluster kind sullo stesso computer, passando per il suo
+indirizzo di rete. Tra due computer diversi non è ancora stata provata.
+
 Le immagini amd64 sono state costruite e avviate in emulazione, senza una partita
 intera. minikube, k3d e i cluster gestiti non sono stati provati.
 
@@ -137,6 +195,8 @@ intera. minikube, k3d e i cluster gestiti non sono stati provati.
   `ValidatingAdmissionPolicy`.
 - Dall'arena non si esce verso Internet, **se il CNI applica le NetworkPolicy**.
   Il gioco lo verifica all'avvio e mostra il risultato.
+- La porta della co-op risponde solo con `make host`, chiede un account e, senza una
+  stanza aperta, rimanda via tutti. L'interfaccia del gioco resta su `localhost`.
 - La shell nella toolbox, invece, può uscire dal cluster: deve raggiungere l'API.
 - L'interfaccia chiede un token e rifiuta le richieste da altri siti.
 
@@ -158,13 +218,16 @@ Per eliminare il cluster kind dedicato: `make down`.
 
 ## Aggiornare
 
-`make up` ricostruisce le immagini e aggiorna il gioco. I salvataggi restano.
+`make up` ricostruisce le immagini e aggiorna il gioco. I salvataggi restano. Poi va
+rilanciato `make play`, o `make host`, perché la connessione cade insieme al vecchio pod.
+
+Per giocare in co-op i due devono avere la stessa versione: il gioco dice chi deve aggiornare.
 
 ## Com'è organizzato
 
 | Cartella | Contenuto |
 |---|---|
-| `charts/kubesouls` | il chart Helm, con le missioni e i guasti On-Call in YAML |
+| `charts/kubesouls` | il chart Helm, con le missioni, gli incidenti co-op e i guasti On-Call in YAML |
 | `server` | il server in Go: motore del gioco, controlli, salvataggi, API |
 | `web` | l'interfaccia in TypeScript, con Phaser e xterm.js |
 | `toolbox` | l'aspetto della shell e di vi |
@@ -190,6 +253,16 @@ sulla tua. `make e2e-shards` divide le stesse prove, più un turno On-Call per o
 10 turni difficili, fra 5 partite temporanee
 sullo stesso cluster, finisce in pochi minuti e non tocca la tua. Per averne un
 numero diverso: `SHARDS=3`.
+
+La co-op ha una prova sua, che gioca i due ruoli da due installazioni su due cluster:
+
+```bash
+make up CLUSTER=kubesouls-guest
+```
+
+```bash
+make e2e-coop
+```
 
 `make test` non richiede Go: lo esegue in un container. `make e2e` prova ogni
 missione sul cluster: dopo il setup i controlli falliscono, dopo la soluzione

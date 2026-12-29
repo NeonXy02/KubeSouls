@@ -27,7 +27,8 @@
       "properties": {
         "id": {
           "type": "string",
-          "pattern": "^w[1-6]-(m[1-9]|boss)-[a-z0-9]+(-[a-z0-9]+)*$"
+          "pattern": "^(w[1-6]-(m[1-9]|boss)|coop)-[a-z0-9]+(-[a-z0-9]+)*$",
+          "description": "w<world>-m<number>- or w<world>-boss- for the campaign, coop- for a mission for two."
         },
         "world": {
           "type": "integer",
@@ -47,12 +48,8 @@
         "budget",
         "title",
         "briefing",
-        "setup",
-        "checks",
         "stableForSeconds",
-        "hints",
         "debrief",
-        "solution",
         "docs"
       ],
       "properties": {
@@ -89,7 +86,7 @@
         "estimatedMinutes": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 15
+          "maximum": 30
         },
         "budget": {
           "type": "object",
@@ -216,8 +213,106 @@
         "docs": {
           "type": "string",
           "pattern": "^https://kubernetes\\.io/"
+        },
+        "coop": {
+          "description": "Only for missions for two. It takes the place of setup, checks, hints and solution.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "errorBudgetSeconds",
+            "phases",
+            "goal"
+          ],
+          "properties": {
+            "errorBudgetSeconds": {
+              "description": "The error budget of the last phase. The others have none.",
+              "type": "integer",
+              "minimum": 60,
+              "maximum": 1800
+            },
+            "phases": {
+              "description": "A phase opens when all the tasks of the one before are done. Each has at least one task for each role.",
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 6,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "title",
+                  "setup",
+                  "tasks"
+                ],
+                "properties": {
+                  "title": {
+                    "$ref": "#/$defs/text"
+                  },
+                  "setup": {
+                    "$ref": "#/$defs/setup"
+                  },
+                  "tasks": {
+                    "type": "array",
+                    "minItems": 2,
+                    "items": {
+                      "$ref": "#/$defs/task"
+                    }
+                  }
+                }
+              }
+            },
+            "goal": {
+              "description": "What both players reach together at the end of the last phase.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "title",
+                "checks",
+                "stableForSeconds"
+              ],
+              "properties": {
+                "title": {
+                  "$ref": "#/$defs/text"
+                },
+                "checks": {
+                  "$ref": "#/$defs/checks"
+                },
+                "stableForSeconds": {
+                  "type": "integer",
+                  "minimum": 3,
+                  "maximum": 60
+                }
+              }
+            }
+          }
         }
-      }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "setup",
+            "checks",
+            "hints",
+            "solution"
+          ],
+          "properties": {
+            "coop": false
+          }
+        },
+        {
+          "required": [
+            "coop"
+          ],
+          "properties": {
+            "setup": false,
+            "checks": false,
+            "hints": false,
+            "solution": false,
+            "boss": false,
+            "simChecks": false,
+            "requires": false
+          }
+        }
+      ]
     }
   },
   "$defs": {
@@ -478,6 +573,39 @@
               "type": "boolean"
             }
           }
+        },
+        {
+          "type": "object",
+          "description": "The Service sends its traffic to at least min ready pods with these labels, on this port of the container.",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "service",
+            "selector",
+            "min"
+          ],
+          "properties": {
+            "type": {
+              "const": "serviceRoutes"
+            },
+            "service": {
+              "type": "string",
+              "minLength": 1
+            },
+            "selector": {
+              "type": "string",
+              "minLength": 1
+            },
+            "targetPort": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            },
+            "min": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
         }
       ]
     },
@@ -494,6 +622,48 @@
       "minItems": 1,
       "items": {
         "$ref": "#/$defs/check"
+      }
+    },
+    "task": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "role",
+        "title",
+        "checks",
+        "hints",
+        "solution"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "role": {
+          "enum": [
+            "dev",
+            "platform"
+          ],
+          "description": "dev edits workloads, ConfigMaps and Secrets. platform edits Services, NetworkPolicies, RBAC, ServiceAccounts, claims, autoscalers and disruption budgets."
+        },
+        "title": {
+          "$ref": "#/$defs/text"
+        },
+        "checks": {
+          "$ref": "#/$defs/checks"
+        },
+        "hints": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/text"
+          }
+        },
+        "solution": {
+          "type": "string",
+          "pattern": "^solutions/[a-z0-9-]+\\.sh$"
+        }
       }
     }
   }

@@ -112,7 +112,7 @@
 
 ## Rifinitura
 
-- **Suoni creati dal browser.** Otto suoni brevi con la Web Audio API, senza file e senza
+- **Suoni creati dal browser.** Suoni brevi con la Web Audio API, senza file e senza
   licenze in più. Niente musica: chi gioca sta leggendo dei log.
 - **Audio acceso all'inizio, ma sottovoce.** Il browser lo permette solo dopo il primo
   clic o tasto. Ogni suono accompagna qualcosa che la pagina mostra già.
@@ -159,3 +159,40 @@
 - **Si eliminano solo i turni completati.** Sparisce la scheda, non il risultato: il codice la
   riporta, e non paga una seconda volta. Al posto della sfida del giorno non arriva niente
   fino a mezzanotte UTC.
+
+## Co-op
+
+- **La pagina di ognuno resta su `localhost`.** Il server dell'ospite si collega a quello
+  di chi ospita, e gira stato, comandi e terminale. Così il browser non vede mai un
+  certificato sconosciuto, e l'interfaccia del gioco non esce dal computer.
+- **La porta è un port-forward, non un NodePort.** `make host` la apre e la chiude, e non
+  serve ricreare il cluster di chi gioca già. Il prezzo è un comando in più, e che tutti gli
+  ospiti arrivano dallo stesso indirizzo: i tentativi di password si contano per username.
+- **Certificato autofirmato, codice a voce.** Un'autorità non esiste tra due computer di casa.
+  Il codice è lento da calcolare apposta, così non si cerca un certificato che gli somigli.
+- **Chi ospita approva una volta sola.** Poi basta la password. Gli account si possono rimuovere.
+- **Due ServiceAccount veri nell'arena, usati per impersonazione.** I due ruoli sono RBAC, e
+  l'errore `Forbidden` è quello di Kubernetes. Stanno nell'arena perché il Platform crea
+  permessi solo se li ha già, e una policy protegge i loro nomi.
+- **La divisione tra ruoli è una regola del gioco, il limite all'arena è una barriera.** Due
+  persone che giocano insieme possono sempre aiutarsi.
+- **La shell dell'ospite è un pod a parte.** Esiste solo a stanza aperta e raggiunge solo DNS e
+  API. Il server può scalare solo quello.
+- **Due NetworkPolicy per la shell dell'ospite.** Il DNS è del chart, gli indirizzi dell'API
+  li scrive il server quando si apre una stanza. Helm rifiuta di aggiornare un campo
+  scritto da altri: con una policy sola, `make up` falliva dopo la prima partita in due.
+- **Quota spostata, non aumentata.** L'arena passa da 1250m e 1536Mi a 1125m e 1408Mi, e la
+  differenza va al pod dell'ospite. Tutte le missioni ci stanno: lo controlla il test.
+- **L'error budget parte nell'ultima fase.** Nelle prime due si impara chi fa che cosa.
+- **Gli indizi sono di squadra.** Il primo costa la stella a tutti e due: chiederlo è una
+  decisione da prendere insieme.
+- **Niente potenziamenti del negozio che toccano l'arena.** Aiuterebbero solo se chi ospita li
+  ha comprati. Quelli personali, come Alias Pack e i temi, funzionano.
+- **Codici per due separati.** Finiscono per `-2P`. I codici in solitaria non sono cambiati, e un
+  test confronta 500 turni con quelli della 0.7.0.
+- **Messaggi rapidi, non una chat.** Mentre si gioca si parla già a voce. "Guarda questo pod"
+  lo indica nella scena.
+- **Le ricompense degli incidenti per due non contano per la campagna.** Mondi, stelle e
+  traguardi della campagna restano da giocare da soli.
+- **Senza skin l'ospite ha un altro aspetto,** altrimenti i due personaggi sarebbero uguali.
+- **Il falò cresce a ogni fase.** È il logo del gioco, ed è il posto in cui ci si trova.

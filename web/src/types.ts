@@ -14,10 +14,12 @@ export interface Check {
     | "claimBindable"
     | "policyAllows"
     | "disruptionsAllowed"
-    | "accessAllowed";
+    | "accessAllowed"
+    | "serviceRoutes";
   selector?: string;
   service?: string;
   port?: number;
+  targetPort?: number;
   expectStatus?: number;
   min?: number;
   deployment?: string;
@@ -47,6 +49,105 @@ export interface Mission {
   debrief?: { cause: Text; fix: Text; command: string };
   docs?: string;
   shift?: Shift;
+  coop?: { phases: number; minutes: number; goal: Text; result?: { stars: number; bestSeconds: number } };
+}
+
+export type Side = "host" | "guest";
+export type Role = "dev" | "platform";
+
+/** What a player wears: names of collectibles, or "". */
+export interface Look {
+  hero: string;
+  pet: string;
+  bit: boolean;
+}
+
+export interface Player {
+  name: string;
+  look: Look;
+  role: Role | "";
+  ready: boolean;
+  online: boolean;
+}
+
+export interface Say {
+  id: number;
+  from: Side;
+  kind: "look" | "turn" | "done";
+  pod?: string;
+  at: number;
+}
+
+export interface Room {
+  host: Player;
+  guest?: Player;
+  incident: string;
+  playing: boolean;
+  /** The host plays both roles. */
+  alone: boolean;
+  lostAt?: number;
+  /** The host has to decide how to go on without the guest. */
+  asking: boolean;
+  said: Say[];
+}
+
+/** The way to the room of a friend. */
+export interface Link {
+  status: "checking" | "confirm" | "changed" | "waiting" | "joined" | "lost" | "failed";
+  error?: LinkError;
+  address: string;
+  name: string;
+  code?: string;
+  oldHost?: string;
+  hostVersion?: string;
+  myVersion?: string;
+  update?: Side;
+  retry?: number;
+}
+
+export type LinkError =
+  | "unreachable" | "noport" | "notgame" | "certificate" | "closed" | "version" | "password" | "throttled"
+  | "refused" | "removed" | "busy" | "invalid" | "session" | "ended";
+
+export interface Coop {
+  name: string;
+  address: string;
+  side: Side | "";
+  host: { code: string; lan?: string; forward: boolean; knock?: string; players: { name: string; seen: number }[] };
+  link?: Link;
+  room?: Room;
+  incident?: Mission;
+}
+
+/** A task of the current phase of a game for two. */
+export interface Task {
+  id: string;
+  role: Role;
+  title: Text;
+  goals: Check[];
+  checks: boolean[];
+  done: boolean;
+  hints: Text[];
+  hintCount: number;
+}
+
+export interface CoopGame {
+  game: string;
+  phase: number;
+  phases: Text[];
+  total: number;
+  tasks: Task[];
+  goal: { title: Text; goals: Check[]; checks: boolean[] };
+  stableSince?: number;
+  stableFor: number;
+  held: boolean;
+  hints: number;
+}
+
+/** What the co-op page asks once. */
+export interface CoopPage {
+  incidents: Mission[];
+  levels: OnCall["levels"];
 }
 
 export type Area = "compute" | "config" | "delivery" | "networking" | "security" | "storage";
@@ -131,6 +232,7 @@ export interface State {
     budget?: number;
     powers: Power[];
     simulated?: Feature;
+    coop?: CoopGame;
     earned?: {
       stars: number;
       noHints: boolean;
@@ -145,6 +247,7 @@ export interface State {
   world: { pods: Pod[]; services: { name: string; endpoints: number }[]; workloads: Workload[] };
   signals?: Signals;
   shift?: Mission;
+  coop: Coop;
   profile: {
     xp: number;
     rank: number;

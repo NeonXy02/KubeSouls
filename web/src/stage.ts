@@ -2,38 +2,20 @@ import * as Phaser from "phaser";
 import collectiblesURL from "./assets/collectibles.png";
 import dungeonURL from "./assets/tiny-dungeon.png";
 import townURL from "./assets/tiny-town.png";
+import { type Camp, CampScene } from "./camp";
 import { frame } from "./collectibles";
-import { symbols } from "./symbols";
-import type { CollectibleId, Pod, PodState } from "./types";
+import { short, symbols } from "./symbols";
+import { calm, COLS, dungeon, FONT, type Place, ROWS, setCalm, type Sheet, TILE, TileScene, town } from "./tiles";
+import type { CollectibleId, Pod, PodState, Role } from "./types";
+import { type Fellow, Fire, handOver, roleColor, Walker } from "./walker";
 import { worlds } from "./worlds";
 
 // The canvas only shows the game. Everything in it is also in the page as
 // text and buttons, so it stays hidden from assistive technology.
 
-const TILE = 48;
-const COLS = 20;
-const ROWS = 11;
-const FONT = "ui-monospace, Menlo, Consolas, monospace";
-
-// Tiles of Kenney's Tiny Town and Tiny Dungeon, numbered from the top left.
-const town = {
-  grass: 0, tuft: 1, flowers: 2, autumn: 3, autumnBase: 15, tree: 4, treeBase: 16, bush: 28, mushrooms: 29, cobble: 43,
-  road: { topLeft: 12, top: 13, topRight: 14, bottomLeft: 36, bottom: 37, bottomRight: 38 },
-  blueRoof: [48, 49, 50], blueRoofLow: [60, 61, 62], stoneWall: [76, 89, 79],
-  redRoof: [52, 53, 54], redRoofLow: [64, 65, 66], brickWall: [72, 85, 75],
-  keepTop: [96, 97, 98], keep: [108, 109, 110], keepLow: [120, 121, 122], gate: [111, 112, 113],
-  fence: [80, 81, 82], well: 92, wellLow: 104, sign: 83, coin: 93, target: 95, key: 117, stone: 109, brick: 127,
-};
-const dungeon = {
-  dark: 0, rubble: 12, bones: 24, bars: 28, banner: 29, wall: 40, sand: 48, sand2: 49, cross: 64, grave: 65,
-  fence: [76, 77, 78], barrel: 82, chest: 89, table: 72, stool: 73, door: 45, hero: 85, bat: 120,
-};
 const cast = [86, 88, 98, 99, 100, 111, 112, 84, 87, 96, 97];
 /** Slime, cyclops, spider, ghost, crab and mimic: one boss for each world. */
 const bosses = [108, 109, 122, 121, 110, 92];
-
-type Sheet = "town" | "dungeon";
-type Place = readonly [col: number, row: number];
 
 interface Look {
   /** Picks a tile of the ground. n is a number from 0 to 10, scattered but fixed. */
@@ -151,31 +133,29 @@ export interface Party {
   bit: boolean;
 }
 
+/** What a game for two shows on top of the arena. */
+export interface Duo {
+  host: Fellow;
+  /** Missing while the host plays alone. */
+  guest: Fellow | null;
+  /** Different for each game. */
+  game: string;
+  phase: number;
+  /** The title of the phase, already with its number. */
+  banner: string;
+  tasks: { id: string; role: Role; done: boolean }[];
+  won: boolean;
+  victory: string;
+}
+
 export interface Stage {
   showMap(world: number, nodes: MapNode[], selected: string, party: Party): void;
-  showArena(world: number, pods: Pod[], heads: { total: number; alive: number } | null): void;
+  showArena(world: number, pods: Pod[], heads: { total: number; alive: number } | null, duo?: Duo): void;
+  showCamp(camp: Camp): void;
   setCalm(calm: boolean): void;
 }
 
-let calm = false;
 const columns = [2, 3, 1, 4, 0, 5];
-
-abstract class TileScene extends Phaser.Scene {
-  tile(sheet: Sheet, frame: number, col: number, row: number): Phaser.GameObjects.Image {
-    return this.add.image(col * TILE, row * TILE, sheet, frame).setOrigin(0).setScale(3);
-  }
-
-  water(col: number, row: number, width: number, height: number): void {
-    this.add.rectangle(col * TILE, row * TILE, width * TILE, height * TILE, 0x0095dc).setOrigin(0).setStrokeStyle(6, 0x3f2631);
-    for (let i = 0; i < height; i++) this.add.rectangle((col + 0.4 + (i % 2) * 0.7) * TILE, (row + i + 0.5) * TILE, 30, 6, 0x5fd8ff).setOrigin(0);
-  }
-
-  protected label(x: number, y: number, text: string, size = 22): Phaser.GameObjects.Text {
-    return this.add
-      .text(x, y, text, { fontFamily: FONT, fontSize: `${size}px`, color: "#ffffff", backgroundColor: "#0b1020cc", padding: { x: 6, y: 3 } })
-      .setOrigin(0.5);
-  }
-}
 
 class MapScene extends TileScene {
   private world = 1;
@@ -267,9 +247,6 @@ class MapScene extends TileScene {
 }
 
 /** A pod on the stage. */
-/** Neighbours must not cover each other. The page has the full name. */
-const short = (name: string): string => (name.length > 12 ? `${name.slice(0, 5)}…${name.slice(-5)}` : name);
-
 class Actor {
   readonly box: Phaser.GameObjects.Container;
   private readonly body: Phaser.GameObjects.Image;
@@ -338,6 +315,11 @@ class ArenaScene extends TileScene {
   private heads: { total: number; alive: number } | null = null;
   private readonly actors = new Map<string, { actor: Actor; slot: number }>();
   private headImages: Phaser.GameObjects.Image[] = [];
+  private duo: Duo | undefined;
+  private shown: Duo | undefined;
+  private players: { host: Walker; guest: Walker } | null = null;
+  private fire: Fire | null = null;
+  private banner: Phaser.GameObjects.Text | null = null;
 
   constructor() {
     super("arena");
@@ -346,6 +328,8 @@ class ArenaScene extends TileScene {
   create(): void {
     this.actors.clear(); // the scene starts again for each mission
     this.headImages = [];
+    this.players = this.fire = this.banner = null;
+    this.shown = undefined;
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c < COLS; c++) {
         const { wall, floor } = look(this.world);
@@ -353,15 +337,24 @@ class ArenaScene extends TileScene {
       }
     }
     this.tile("dungeon", dungeon.door, 1, 2);
-    this.tile("dungeon", dungeon.table, 17, 3);
-    this.tile("dungeon", dungeon.stool, 18, 3);
+    if (!this.duo) {
+      this.tile("dungeon", dungeon.table, 17, 3);
+      this.tile("dungeon", dungeon.stool, 18, 3);
+    }
     this.draw();
   }
 
-  set(world: number, pods: Pod[], heads: { total: number; alive: number } | null): void {
+  update(time: number): void {
+    this.fire?.update(time);
+    this.players?.host.update(time);
+    this.players?.guest.update(time);
+  }
+
+  set(world: number, pods: Pod[], heads: { total: number; alive: number } | null, duo?: Duo): void {
     this.world = world; // it changes only while the scene is stopped
     this.pods = pods;
     this.heads = heads;
+    this.duo = duo;
     if (this.sys.isActive()) this.draw();
   }
 
@@ -388,6 +381,66 @@ class ArenaScene extends TileScene {
       a.actor.set(p);
     }
     this.drawHeads();
+    if (this.duo) this.drawDuo(this.duo);
+  }
+
+  /** The two players, between the columns of the pods, the fire that grows with the phases, and what they hand over. */
+  private drawDuo(d: Duo): void {
+    const old = this.shown?.game === d.game ? this.shown : undefined;
+    this.shown = d;
+    this.fire ??= new Fire(this, 480, 96, 3);
+    this.fire.grow(d.won ? 5 : 2.4 + d.phase * 0.6, old !== undefined);
+    this.players ??= { host: new Walker(this, 168, 106, 4, 5), guest: new Walker(this, 792, 106, 4, 5) };
+    const { host, guest } = this.players;
+    guest.box.setVisible(d.guest !== null);
+    for (const [walker, fellow] of [[host, d.host], [guest, d.guest]] as const) {
+      if (fellow && walker.set(fellow) && fellow.said?.pod) this.point(fellow.said.pod, fellow.roles[0]);
+    }
+    if (!old) {
+      this.announce(d.banner);
+      return;
+    }
+    for (const task of d.tasks) {
+      if (!task.done || old.phase !== d.phase || old.tasks.find((x) => x.id === task.id)?.done) continue;
+      const from = d.host.roles.includes(task.role) ? host : guest;
+      const to = from === host ? guest : host;
+      const waiting = d.guest && d.tasks.some((x) => !x.done && x.role !== task.role);
+      from.hop();
+      handOver(this, from, waiting ? to : this.fire, roleColor[task.role], () => (waiting ? to.hop() : this.fire?.burst(14)));
+    }
+    if (d.phase > old.phase) {
+      this.announce(d.banner);
+      host.hop(2);
+      guest.hop(2);
+    }
+    if (d.won && !old.won) {
+      this.announce(d.victory);
+      host.walk(330, 106, () => host.hop(4));
+      guest.walk(630, 106, () => guest.hop(4));
+      for (const x of [200, 480, 760]) this.confetti(x, 250);
+    }
+  }
+
+  /** Shows a pod to the other player. */
+  private point(name: string, role?: Role): void {
+    const a = this.actors.get(name);
+    if (!a) return;
+    const { x, y } = a.actor.box;
+    const ring = this.add.rectangle(x, y + 4, 140, 160).setStrokeStyle(6, role ? roleColor[role] : 0xffd166).setDepth(15);
+    if (!calm) this.tweens.add({ targets: ring, scale: { from: 1.25, to: 1 }, duration: 380, yoyo: true, repeat: 5 });
+    this.time.delayedCall(4600, () => ring.destroy());
+  }
+
+  private announce(text: string): void {
+    this.banner?.destroy();
+    const banner = this.label(480, 466, text, 34).setDepth(40).setStroke("#1c1500", 4).setColor("#ffd166").setPadding(24, 14, 24, 14);
+    this.banner = banner;
+    if (banner.width > 920) banner.setScale(920 / banner.width);
+    if (!calm) this.tweens.add({ targets: banner, scaleX: { from: 0, to: banner.scaleX }, duration: 320, ease: "Back.easeOut" });
+    this.time.delayedCall(3400, () => {
+      if (calm) banner.destroy();
+      else if (banner.active) this.tweens.add({ targets: banner, alpha: 0, y: 490, duration: 400, onComplete: () => banner.destroy() });
+    });
   }
 
   private drawHeads(): void {
@@ -420,6 +473,7 @@ class ArenaScene extends TileScene {
 export function createStage(parent: HTMLElement, onPick: (id: string) => void): Promise<Stage> {
   const map = new MapScene(onPick);
   const arena = new ArenaScene();
+  const camp = new CampScene();
   let current = "map";
   return new Promise((resolve) => {
     class Boot extends Phaser.Scene {
@@ -429,7 +483,7 @@ export function createStage(parent: HTMLElement, onPick: (id: string) => void): 
         this.load.spritesheet("dungeon", dungeonURL, { frameWidth: 16, frameHeight: 16 });
       }
       create(): void {
-        const show = (name: "map" | "arena"): void => {
+        const show = (name: "map" | "arena" | "camp"): void => {
           if (name === current) return;
           this.scene.stop(current);
           this.scene.run(name);
@@ -441,13 +495,15 @@ export function createStage(parent: HTMLElement, onPick: (id: string) => void): 
             map.set(world, nodes, selected, party);
             show("map");
           },
-          showArena(world, pods, heads) {
-            arena.set(world, pods, heads);
+          showArena(world, pods, heads, duo) {
+            arena.set(world, pods, heads, duo);
             show("arena");
           },
-          setCalm(value) {
-            calm = value;
+          showCamp(view) {
+            camp.set(view);
+            show("camp");
           },
+          setCalm,
         });
       }
     }
@@ -465,7 +521,7 @@ export function createStage(parent: HTMLElement, onPick: (id: string) => void): 
       fps: { limit: 30 },
       loader: { imageLoadType: "HTMLImageElement" },
       scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-      scene: [new Boot("boot"), map, arena],
+      scene: [new Boot("boot"), map, arena, camp],
     });
     // Phaser follows the window, but here the layout changes without it.
     new ResizeObserver(() => {

@@ -83,7 +83,14 @@ server=system:serviceaccount:$sys:server
 kubectl auth can-i create pods/toolbox-0 --subresource=exec -n $sys --as=$server >/dev/null 2>&1 || fail "server cannot exec into toolbox-0"
 kubectl auth can-i create pods --subresource=exec -n $sys --as=$server >/dev/null 2>&1 && fail "server can exec into any pod"
 kubectl auth can-i get secrets -n $sys --as=$server >/dev/null 2>&1 && fail "server can read secrets"
-ok "server can exec only into toolbox-0"
+kubectl auth can-i create pods/toolbox-guest-0 --subresource=exec -n $sys --as=$server >/dev/null 2>&1 || fail "server cannot exec into toolbox-guest-0"
+kubectl auth can-i patch statefulsets/toolbox-guest --subresource=scale -n $sys --as=$server >/dev/null 2>&1 || kubectl auth can-i update statefulsets/toolbox-guest --subresource=scale -n $sys --as=$server >/dev/null 2>&1 || fail "server cannot start the toolbox of the guest"
+for x in toolbox deployments/kubesouls; do
+  case $x in toolbox) x=statefulsets/toolbox ;; esac
+  for v in patch update; do kubectl auth can-i $v "$x" --subresource=scale -n $sys --as=$server >/dev/null 2>&1 && fail "server can scale $x"; done
+done
+[ -z "$(kubectl -n $sys get pod toolbox-guest-0 -o name --ignore-not-found)" ] || fail "there is a shell for a guest without a room"
+ok "server can exec only into the two toolboxes, and scale only the one of the guest"
 
 # Pod Security and quota.
 kubectl -n $arena run evil --image=localhost/x --dry-run=server --overrides='{"spec":{"containers":[{"name":"evil","image":"localhost/x","securityContext":{"privileged":true}}]}}' >/dev/null 2>&1 && fail "privileged pod admitted"
@@ -123,7 +130,7 @@ play() {
   api -X POST "$base/api/mission/stop"
   wait_phase idle 90
   left=$(kubectl -n $arena get pods,deployments,replicasets,statefulsets,jobs,cronjobs,services,configmaps,secrets,persistentvolumeclaims,serviceaccounts,horizontalpodautoscalers,poddisruptionbudgets,networkpolicies,roles,rolebindings -o name |
-    grep -Ev '/(kube-root-ca.crt|default|kubesouls-(base|ingress|internal|server|player))$' || true)
+    grep -Ev '/(kube-root-ca.crt|default|kubesouls-(base|ingress|internal|server|player|dev|platform|guest))$' || true)
   [ -z "$left" ] || fail "$name: the arena still has $left"
   ok "$name: broken, solved, clean ($(($(date +%s) - begin))s)"
 }

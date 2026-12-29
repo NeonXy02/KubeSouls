@@ -3,6 +3,7 @@ kind: Fault
 id: weak-role
 stage: access
 area: security
+role: platform
 conflicts:
   - with: missing-service-account
     because:

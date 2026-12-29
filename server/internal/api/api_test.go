@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"kubesouls/internal/cluster"
+	"kubesouls/internal/coop"
 	"kubesouls/internal/engine"
 	"kubesouls/internal/mission"
 	"kubesouls/internal/store"
@@ -28,7 +29,19 @@ func newServer(t *testing.T) http.Handler {
 	e := engine.New(nil, s, []*mission.Mission{m}, nil, time.Hour, func() {})
 	srv := &Server{Token: "right", AllowedOrigins: []string{"https://ok.test"}, Engine: e, Store: s,
 		World: func() cluster.World { return cluster.World{} }, Static: fstest.MapFS{"index.html": {Data: []byte("hi")}}, Hub: NewHub()}
+	alone(t, srv)
 	return srv.Handler()
+}
+
+// alone gives a server the co-op mode, with nobody in it.
+func alone(t *testing.T, s *Server) {
+	t.Helper()
+	s.Host = &coop.Host{Version: "1", Store: s.Store, Engine: s.Engine, Notify: s.Hub.Notify}
+	s.Guest = &coop.Guest{Version: "1", Store: s.Store, Notify: s.Hub.Notify, OnGame: s.CoopReward}
+	if err := s.Host.Init(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	s.Guest.Run(t.Context())
 }
 
 func do(h http.Handler, method, path, origin, body string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
@@ -77,6 +90,8 @@ func TestAccess(t *testing.T) {
 		{"write from another site", "POST", "/api/missions/m/start", "http://evil.test", true, 403},
 		{"write without origin", "POST", "/api/missions/m/start", "", true, 403},
 		{"write from an extra origin", "POST", "/api/missions/none/start", "https://ok.test", true, 404},
+		{"co-op needs a login", "POST", "/api/coop/open", "http://game.test", false, 401},
+		{"co-op from another site", "POST", "/api/coop/open", "http://evil.test", true, 403},
 		{"terminal needs a login", "GET", "/ws/terminal", "http://game.test", false, 401},
 		{"terminal from another site", "GET", "/ws/terminal", "http://evil.test", true, 403},
 		{"terminal without origin", "GET", "/ws/terminal", "", true, 403},

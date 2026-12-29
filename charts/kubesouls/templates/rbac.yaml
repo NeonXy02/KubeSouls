@@ -16,7 +16,18 @@ metadata:
   labels:
     {{- include "kubesouls.labels" . | nindent 4 }}
 ---
-# The server opens a shell in toolbox-0, and nowhere else.
+# The shell of a co-op guest. By itself it may do nothing: it acts as one of the
+# roles below.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: guest
+  namespace: {{ .Values.namespaces.system }}
+  labels:
+    {{- include "kubesouls.labels" . | nindent 4 }}
+---
+# The server opens a shell in the two toolboxes, and nowhere else. It switches
+# that of the guest on and off, and tells its policy where the API is.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -27,8 +38,16 @@ metadata:
 rules:
   - apiGroups: [""]
     resources: [pods/exec]
-    resourceNames: [toolbox-0]
+    resourceNames: [toolbox-0, toolbox-guest-0]
     verbs: [get, create]   # WebSocket exec is a GET, SPDY exec a POST
+  - apiGroups: [apps]
+    resources: [statefulsets/scale]
+    resourceNames: [toolbox-guest]
+    verbs: [get, update]
+  - apiGroups: [networking.k8s.io]
+    resources: [networkpolicies]
+    resourceNames: [toolbox-guest-api]
+    verbs: [get, update]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -171,6 +190,93 @@ metadata:
 roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: kubesouls-player }
 subjects:
   - { kind: ServiceAccount, name: player, namespace: {{ .Values.namespaces.system }} }
+---
+# The two roles of the co-op mode. Each reads everything and edits its own part.
+# The split is a rule of the game; the limit to the arena is a barrier.
+{{- $all := "[get, list, watch, create, update, patch, delete, deletecollection]" }}
+{{- $kinds := dict
+  "dev" (list (list "\"\"" "pods, configmaps, secrets") (list "apps" "deployments, replicasets, statefulsets") (list "batch" "jobs, cronjobs"))
+  "platform" (list (list "\"\"" "services, serviceaccounts, persistentvolumeclaims") (list "autoscaling" "horizontalpodautoscalers") (list "policy" "poddisruptionbudgets")
+    (list "networking.k8s.io" "networkpolicies") (list "rbac.authorization.k8s.io" "roles, rolebindings")) }}
+{{- range $role, $own := $kinds }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: kubesouls-{{ $role }}
+  namespace: {{ $.Values.namespaces.arena }}
+  labels:
+    {{- include "kubesouls.labels" $ | nindent 4 }}
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: kubesouls-{{ $role }}
+  namespace: {{ $.Values.namespaces.arena }}
+  labels:
+    {{- include "kubesouls.labels" $ | nindent 4 }}
+rules:
+  {{- range $own }}
+  - apiGroups: [{{ index . 0 }}]
+    resources: [{{ index . 1 }}]
+    verbs: {{ $all }}
+  {{- end }}
+  {{- if eq $role "dev" }}
+  - apiGroups: [apps]
+    resources: [deployments/scale, replicasets/scale, statefulsets/scale]
+    verbs: [get, update, patch]
+  - apiGroups: [""]
+    resources: [pods/exec, pods/attach]
+    verbs: [get, create]
+  - apiGroups: [""]
+    resources: [pods/eviction]
+    verbs: [create]
+  {{- end }}
+  - apiGroups: ["", apps, batch, autoscaling, policy, networking.k8s.io, rbac.authorization.k8s.io, discovery.k8s.io, events.k8s.io]
+    resources: [pods, pods/log, configmaps, secrets, services, serviceaccounts, persistentvolumeclaims, events, resourcequotas, limitranges, deployments, replicasets,
+      statefulsets, jobs, cronjobs, horizontalpodautoscalers, poddisruptionbudgets, networkpolicies, roles, rolebindings, endpointslices]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [pods/portforward]   # to look at a service from the shell
+    verbs: [get, create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kubesouls-{{ $role }}
+  namespace: {{ $.Values.namespaces.arena }}
+  labels:
+    {{- include "kubesouls.labels" $ | nindent 4 }}
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: kubesouls-{{ $role }} }
+subjects:
+  - { kind: ServiceAccount, name: kubesouls-{{ $role }}, namespace: {{ $.Values.namespaces.arena }} }
+{{- end }}
+---
+# The guest acts as the ServiceAccounts of the arena, none of which can do more
+# than the two roles.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: kubesouls-guest
+  namespace: {{ .Values.namespaces.arena }}
+  labels:
+    {{- include "kubesouls.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [serviceaccounts]
+    verbs: [impersonate]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kubesouls-guest
+  namespace: {{ .Values.namespaces.arena }}
+  labels:
+    {{- include "kubesouls.labels" . | nindent 4 }}
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: kubesouls-guest }
+subjects:
+  - { kind: ServiceAccount, name: guest, namespace: {{ .Values.namespaces.system }} }
 ---
 # The only cluster-wide permission: read the StorageClasses, for the preflight.
 apiVersion: rbac.authorization.k8s.io/v1

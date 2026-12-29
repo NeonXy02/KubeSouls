@@ -3,6 +3,9 @@
 # The missions teach NetworkPolicies and RBAC, so the player can edit both in
 # the arena. RBAC cannot tell one object from another at creation, nor look
 # inside it: this policy can. It applies to the arena only.
+#
+# It also keeps the two roles of the co-op mode apart: nobody runs a pod as one
+# of them, asks for its token or gives its permissions to the other.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
@@ -21,12 +24,16 @@ spec:
         apiVersions: [v1]
         resources: [roles, rolebindings]
         operations: [CREATE, UPDATE, DELETE]
+      - apiGroups: [""]
+        apiVersions: [v1]
+        resources: [serviceaccounts, secrets, pods]
+        operations: [CREATE, UPDATE, DELETE]
   variables:
     - name: base
-      expression: "request.name in ['kubesouls-base', 'kubesouls-ingress', 'kubesouls-internal', 'kubesouls-server', 'kubesouls-player']"
+      expression: "request.name in ['kubesouls-base', 'kubesouls-ingress', 'kubesouls-internal', 'kubesouls-server', 'kubesouls-player', 'kubesouls-dev', 'kubesouls-platform', 'kubesouls-guest']"
     - name: guest
       expression: >-
-        request.userInfo.username == 'system:serviceaccount:{{ .Values.namespaces.system }}:player' ||
+        request.userInfo.username in ['system:serviceaccount:{{ .Values.namespaces.system }}:player', 'system:serviceaccount:{{ .Values.namespaces.system }}:guest'] ||
         ('system:serviceaccounts:{{ $arena }}' in request.userInfo.groups)
   validations:
     - expression: "!(variables.base && variables.guest)"
@@ -35,6 +42,18 @@ spec:
         request.resource.resource != 'networkpolicies' || variables.base || object == null ||
         !has(object.spec.egress) || object.spec.egress.size() == 0
       message: "The arena never opens its egress: only ingress rules are allowed here. / L'arena non apre mai l'uscita: qui valgono solo regole di ingress."
+    - expression: >-
+        request.resource.resource != 'rolebindings' || !variables.guest || object == null || !has(object.subjects) ||
+        object.subjects.all(s, !s.name.contains('kubesouls-') && (s.kind == 'ServiceAccount' || !('system:serviceaccounts:{{ $arena }}' in request.userInfo.groups)))
+      message: "The two roles of the game keep their own permissions. / I due ruoli del gioco tengono ognuno i suoi permessi."
+    - expression: >-
+        request.resource.resource != 'pods' || object == null || !has(object.spec.serviceAccountName) ||
+        !object.spec.serviceAccountName.startsWith('kubesouls-')
+      message: "No pod can run as one of the two roles of the game. / Nessun pod può usare l'identità di un ruolo del gioco."
+    - expression: >-
+        request.resource.resource != 'secrets' || object == null || object.type != 'kubernetes.io/service-account-token' ||
+        !has(object.metadata.annotations) || !object.metadata.annotations.exists(k, k == 'kubernetes.io/service-account.name' && object.metadata.annotations[k].startsWith('kubesouls-'))
+      message: "The tokens of the two roles stay in the game. / I token dei due ruoli restano nel gioco."
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding

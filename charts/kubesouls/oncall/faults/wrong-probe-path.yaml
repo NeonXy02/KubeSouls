@@ -3,6 +3,7 @@ kind: Fault
 id: wrong-probe-path
 stage: ready
 area: delivery
+role: dev
 inject:
   deployment:
     - { op: replace, path: "/spec/template/spec/containers/0/readinessProbe/httpGet/path", value: "/ready" }

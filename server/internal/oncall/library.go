@@ -37,6 +37,7 @@ type Fault struct {
 	ID             string        `json:"id"`
 	Stage          string        `json:"stage"`
 	Area           string        `json:"area"`
+	Role           string        `json:"role"`
 	Requires       string        `json:"requires,omitempty"`
 	Database       bool          `json:"database,omitempty"`
 	Conflicts      []Conflict    `json:"conflicts,omitempty"`
@@ -51,9 +52,18 @@ type Fault struct {
 	Checks    []mission.Check `json:"checks,omitempty"`
 	SimChecks []mission.Check `json:"simChecks,omitempty"`
 	Solve     string          `json:"solve"`
+	Duo       *Duo            `json:"duo,omitempty"`
 	Hints     []mission.Text  `json:"hints"`
 	Debrief   mission.Debrief `json:"debrief"`
 	Docs      string          `json:"docs"`
+}
+
+// Duo is the repair of a fault that needs both roles of the co-op mode, or
+// other steps than those of who has every permission.
+type Duo struct {
+	Solve string        `json:"solve"`
+	Then  string        `json:"then,omitempty"` // by the other role
+	Hint  *mission.Text `json:"hint,omitempty"`
 }
 
 type patch struct {
@@ -78,6 +88,7 @@ type Library struct {
 	db     string
 	vars   mission.Vars
 	print  string // the first part of every code
+	duo    string // the same, of the codes for two
 }
 
 // Load reads app.yaml, db.yaml and faults/*.yaml.
@@ -122,7 +133,7 @@ func Load(dir string, vars mission.Vars) (*Library, error) {
 	if len(l.Faults) < 2*len(levels) {
 		return nil, fmt.Errorf("%d faults are too few for the hardest shift", len(l.Faults))
 	}
-	l.print = l.fingerprint()
+	l.print, l.duo = l.fingerprint(), l.fingerprintDuo()
 	return l, nil
 }
 
@@ -188,6 +199,18 @@ func (l *Library) fingerprint() string {
 		}
 	}
 	fmt.Fprintln(h, names, levels, titles, reports)
+	sum := h.Sum(nil)
+	return encode(uint32(sum[0])<<8|uint32(sum[1]), 2)
+}
+
+// fingerprintDuo also covers who repairs what. The codes for two are apart
+// from the others, which have been around since before the roles.
+func (l *Library) fingerprintDuo() string {
+	h := sha256.New()
+	fmt.Fprintln(h, l.fingerprint(), duoLevels)
+	for _, f := range l.Faults {
+		fmt.Fprintln(h, f.Role)
+	}
 	sum := h.Sum(nil)
 	return encode(uint32(sum[0])<<8|uint32(sum[1]), 2)
 }

@@ -78,3 +78,46 @@ spec:
     matchLabels:
       app.kubernetes.io/component: toolbox
   policyTypes: [Ingress]
+---
+# The shell of a co-op guest reaches the DNS and the Kubernetes API, and nothing
+# else: not the game server, not the network of the host. The policies add up:
+# this one is the DNS, the next one is the API.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: toolbox-guest
+  namespace: {{ .Values.namespaces.system }}
+  labels:
+    {{- include "kubesouls.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: toolbox-guest
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+---
+# The server writes the egress when a room opens, because the addresses of the
+# API change with the cluster. It must not appear here: Helm would refuse to
+# upgrade a field that somebody else has written.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: toolbox-guest-api
+  namespace: {{ .Values.namespaces.system }}
+  labels:
+    {{- include "kubesouls.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: toolbox-guest
+  policyTypes: [Egress]

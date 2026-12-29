@@ -48,6 +48,7 @@ spec:
     app.kubernetes.io/component: server
   ports:
     - { name: http, port: 80, targetPort: http }
+    - { name: coop, port: 8443, targetPort: coop }
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -97,7 +98,9 @@ spec:
             - { name: KUBESOULS_ARENA, value: {{ .Values.namespaces.arena | quote }} }
             - { name: KUBESOULS_DB, value: /data/kubesouls.db }
             - { name: KUBESOULS_MISSIONS, value: /missions }
+            - { name: KUBESOULS_COOP, value: /coop }
             - { name: KUBESOULS_ONCALL, value: /oncall }
+            - { name: KUBESOULS_VERSION, value: {{ .Chart.AppVersion | quote }} }
             - { name: KUBESOULS_UNLOCKED, value: {{ .Values.unlockMissions | quote }} }
             - { name: KUBESOULS_IGNORE_POLICIES, value: {{ .Values.simulateNetworkPolicy | quote }} }
             - { name: KUBESOULS_IDLE, value: {{ .Values.idleTimeout | quote }} }
@@ -107,6 +110,7 @@ spec:
             - { name: KUBESOULS_WORKLOAD_TAG, value: {{ include "kubesouls.tag" . | quote }} }
           ports:
             - { name: http, containerPort: 8080 }
+            - { name: coop, containerPort: 8443 }   # TLS, only for the server of a friend
           readinessProbe:
             httpGet: { path: /healthz, port: http }
             periodSeconds: 3
@@ -121,6 +125,7 @@ spec:
           volumeMounts:
             - { name: data, mountPath: /data }
             - { name: missions, mountPath: /missions, readOnly: true }
+            - { name: coop, mountPath: /coop, readOnly: true }
             - { name: oncall, mountPath: /oncall, readOnly: true }
       volumes:
         - name: data
@@ -132,10 +137,11 @@ spec:
               {{- range $path, $_ := .Files.Glob "oncall/**.yaml" }}
               - { key: {{ base $path }}, path: {{ trimPrefix "oncall/" $path }} }
               {{- end }}
-        - name: missions
+        {{- range $kind := list "missions" "coop" }}
+        - name: {{ $kind }}
           projected:
             sources:
-              {{- range $path, $_ := .Files.Glob "missions/*/mission.yaml" }}
+              {{- range $path, $_ := $.Files.Glob (printf "%s/*/mission.yaml" $kind) }}
               {{- $dir := dir $path }}
               - configMap:
                   name: mission-{{ base $dir }}
@@ -145,3 +151,4 @@ spec:
                     - { key: {{ base $file }}, path: {{ base $dir }}/manifests/{{ base $file }} }
                     {{- end }}
               {{- end }}
+        {{- end }}

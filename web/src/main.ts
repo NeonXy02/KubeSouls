@@ -2,6 +2,7 @@ import { getAchievements, getCollectibles, getDiff, getMissions, getShop, login,
 import { collect } from "./collect";
 import { worn } from "./collectibles";
 import { createCollection } from "./collection";
+import { createCoop } from "./coop";
 import { h, region, rich } from "./dom";
 import { currentLang, type Key, pick, t, toggleLang } from "./i18n";
 import { flag, type Icon, icon, logo, trophyTile, upgradeIcon, upgradeTile } from "./icons";
@@ -18,7 +19,7 @@ import { worlds } from "./worlds";
 
 const app = document.querySelector<HTMLElement>("#app")!;
 
-type Tab = "missions" | "oncall" | "shop" | "collection" | "codex" | "trophies";
+type Tab = "missions" | "coop" | "oncall" | "shop" | "collection" | "codex" | "trophies";
 
 let missions: Mission[] = [];
 let shop: Upgrade[] = [];
@@ -29,6 +30,8 @@ let state: State | null = null;
 let stage: Stage | null = null;
 let terminal: ReturnType<typeof openTerminal> | null = null;
 let tab: Tab = "missions";
+/** What the shell belongs to: another game or role needs a new one. */
+let shellOf = "";
 let selected = "";
 let changes: Change[] = [];
 let clockOffset = 0;
@@ -75,6 +78,7 @@ function stars(n: number): HTMLElement {
 
 function goalText(c: Check): string {
   const { allowed, ...rest } = c;
+  if (c.type === "serviceRoutes" && c.targetPort) return t("mission.goal.serviceRoutesPort", rest);
   const key = c.type === "accessAllowed" && !allowed ? "mission.goal.accessDenied" : (`mission.goal.${c.type}` as const);
   return t(key, rest);
 }
@@ -85,6 +89,7 @@ function meta(m: Mission): HTMLElement {
 }
 
 const onCall = createOnCall(launch, () => render(), stars);
+const coop = createCoop({ render: () => render(), stars, goalText, budget: (n) => meter("boss.budget", n, "budget"), owns, shareable: (code) => onCall.shareable(code) });
 const collection = createCollection(
   () => collectibles,
   () => state,
@@ -103,9 +108,7 @@ function owns(id: string): boolean {
 }
 
 /** True while the arena belongs to a mission. */
-function inMission(s: State): boolean {
-  return s.mission.phase === "active" || s.mission.phase === "completed" || s.mission.phase === "failed";
-}
+const inMission = (s: State): boolean => ["active", "completed", "failed"].includes(s.mission.phase);
 
 function nodeState(s: State, m: Mission): NodeState {
   if (s.profile.results[m.id]) return "done";
@@ -113,7 +116,7 @@ function nodeState(s: State, m: Mission): NodeState {
 }
 
 function start(m: Mission): void {
-  if (state?.mission.phase === "idle" && !m.locked) launch(m);
+  if (state?.mission.phase === "idle" && !state.coop.side && !m.locked) launch(m);
 }
 
 /** The time zone is for the achievements that look at the clock. */
@@ -229,13 +232,14 @@ function drawAlert(s: State): void {
   region(el.alert, [currentLang(), key], () => [key ? h("p", {}, t(key)) : null]);
 }
 
-const tabIcons: Record<Tab, Icon> = { missions: "map", oncall: "siren", shop: "store", collection: "gift", codex: "book-open", trophies: "trophy" };
+const tabIcons: Record<Tab, Icon> = { missions: "map", coop: "users", oncall: "siren", shop: "store", collection: "gift", codex: "book-open", trophies: "trophy" };
 
 function drawTabs(s: State): void {
   const show = !inMission(s);
-  const list: Tab[] = ["missions", "oncall", "shop", "collection", ...(owns("codex") ? (["codex"] as const) : []), "trophies"];
+  const list: Tab[] = ["missions", "coop", "oncall", "shop", "collection", ...(owns("codex") ? (["codex"] as const) : []), "trophies"];
   const packs = s.profile.packs;
-  region(el.tabs, [currentLang(), show, tab, list, packs], () =>
+  const inRoom = s.coop.side !== "";
+  region(el.tabs, [currentLang(), show, tab, list, packs, inRoom], () =>
     show
       ? list.map((x) =>
           h(
@@ -246,12 +250,14 @@ function drawTabs(s: State): void {
               click: () => {
                 tab = x;
                 if (x === "oncall") onCall.load();
+                if (x === "coop") coop.load();
                 render();
               },
             },
             icon(tabIcons[x]),
             t(`tab.${x}`),
             x === "collection" && packs > 0 && h("span", { class: "count", "aria-label": t("collection.waiting", { n: packs }) }, String(packs)),
+            x === "coop" && inRoom && icon("fire", "lit"),
           ),
         )
       : [],
@@ -260,7 +266,7 @@ function drawTabs(s: State): void {
 
 function drawMissions(s: State): void {
   const m = missions.find((x) => x.id === selected);
-  region(el.main, ["list", currentLang(), missions, selected, s.preflight, s.profile.results, s.mission.phase], () => {
+  region(el.main, ["list", currentLang(), missions, selected, s.preflight, s.profile.results, s.mission.phase, s.coop.side], () => {
     if (!m) return [];
     const missing = m.requires.find((f) => s.preflight[f] !== "yes");
     const result = s.profile.results[m.id];
@@ -326,10 +332,11 @@ function drawMissions(s: State): void {
           ? h("p", {}, icon("lock"), t("mission.locked"))
           : h(
               "button",
-              { class: "primary", "data-focus": "start", disabled: s.mission.phase !== "idle", click: () => start(m) },
+              { class: "primary", "data-focus": "start", disabled: s.mission.phase !== "idle" || s.coop.side !== "", click: () => start(m) },
               icon(result ? "reload" : "play"),
               t(result ? "missions.replay" : "missions.start"),
             ),
+        s.coop.side !== "" && h("p", { class: "note" }, icon("fire"), t("coop.busy")),
         missing && h("p", { class: "muted" }, t("missions.simulated", { f: t(`preflight.${missing}`) })),
       ),
       missions.every((x) => s.profile.results[x.id]) && h("p", { class: "reward" }, t("map.next")),
@@ -429,7 +436,8 @@ function noticeTrophies(before: State | null, now: State): void {
 /** Holds the totals of the header until the reward has been collected. */
 function noticeReward(before: State | null, now: State): void {
   if (now.mission.phase !== "completed") reward = null;
-  if (!before || before.mission.phase === "completed" || now.mission.phase !== "completed") return;
+  // A guest is paid a moment after the end of the game.
+  if (!before || before.mission.earned || !now.mission.earned) return;
   const xp = now.profile.xp - before.profile.xp;
   const millicores = now.profile.millicores - before.profile.millicores;
   if (xp > 0 || millicores > 0) reward = { xp, millicores };
@@ -439,6 +447,12 @@ function noticeReward(before: State | null, now: State): void {
 function noticeChanges(before: State | null, now: State): void {
   if (!before) return;
   const [a, b] = [before.mission, now.mission];
+  const news = a.phase === b.phase ? coop.news(before, now) : null;
+  if (news) {
+    play(news.sound);
+    if (news.text) el.spoken.textContent = news.text;
+    return;
+  }
   if (now.profile.achievements.length > before.profile.achievements.length || now.profile.upgrades.length > before.profile.upgrades.length) play("prize");
   if (a.phase !== b.phase) {
     if (b.phase === "active") play("start");
@@ -486,6 +500,7 @@ function drawHUD(s: State): void {
 
 /** The mission in progress: a shift is not in the list of the campaign. */
 function current(s: State): Mission | undefined {
+  if (s.mission.coop) return s.coop.incident;
   return s.shift ?? missions.find((x) => x.id === s.mission.missionId);
 }
 
@@ -592,38 +607,39 @@ function drawActive(s: State, m: Mission): void {
 }
 
 function drawFailed(s: State, m: Mission): void {
-  region(el.main, ["failed", currentLang(), m.id], () => [
+  region(el.main, ["failed", currentLang(), m.id, s.coop.room], () => [
     h("div", { class: "eyebrow" }, pick(m.title)),
     h("h2", {}, icon("skull"), t("failed.title")),
     bossMeters(s),
-    h("p", {}, t(m.shift ? "oncall.failed" : "failed.text")),
-    h(
+    h("p", {}, t(s.mission.coop ? "coop.failed" : m.shift ? "oncall.failed" : "failed.text")),
+    ...(s.mission.coop && s.coop.room ? coop.back(s, s.coop.room) : [h(
       "div",
       { class: "actions" },
       h("button", { class: "primary", "data-focus": "retry", click: () => launch(m) }, icon("reload"), t("failed.retry")),
       h("button", { "data-focus": "leave", click: () => void act("/api/mission/stop") }, t("mission.leave")),
-    ),
-  ]);
+    )]),
+  ].filter((x) => x !== false));
 }
 
 function drawDebrief(s: State, m: Mission): void {
   const e = s.mission.earned!;
-  region(el.main, ["debrief", currentLang(), m, e, s.profile.packs, onCall.key()], () => {
+  const room = s.mission.coop && s.coop.room;
+  region(el.main, ["debrief", currentLang(), m, e, s.profile.packs, onCall.key(), room], () => {
     const star = (label: Key, won: boolean) => h("li", { class: won ? "ok" : "" }, `${won ? "★" : "☆"} ${t(label)} (${t(won ? "star.yes" : "star.no")})`);
     return [
       h("div", { class: "eyebrow" }, pick(m.title)),
-      h("h2", {}, icon("trophy"), t("debrief.title"), " ", stars(e.stars)),
+      h("h2", {}, icon("trophy"), t(room ? "coop.won" : "debrief.title"), " ", stars(e.stars)),
+      room && coop.party(s, room, false),
+      room && h("p", {}, t(room.alone ? "coop.won.alone" : "coop.won.team", { a: room.host.name, b: room.guest?.name ?? "" })),
       h("p", { class: "reward" }, icon("coins"), icon("fire"), e.millicores > 0 ? t("debrief.reward", { m: e.millicores, xp: e.xp, t: clock(e.seconds) }) : t("debrief.nothing")),
       h("ul", { class: "plain" }, star("star.completed", true), star("star.noHints", e.noHints), star("star.inTime", e.inTime)),
       e.pack && s.profile.packs > 0 && h("div", { class: "card hero pack-offer" }, h("strong", {}, t("pack.won")), collection.openButton()),
       ...lesson(m),
       m.shift && onCall.shareable(m.shift.code),
       ...(m.shift?.lessons ?? []).map((x) => h("section", { class: "card" }, h("h3", {}, h("code", {}, x.service)), ...lesson(x))),
-      h(
-        "div",
-        { class: "actions" },
-        h("button", { class: "primary", "data-focus": "leave", click: () => void act("/api/mission/stop") }, t(m.shift ? "oncall.abandon" : "mission.leave")),
-      ),
+      ...(room
+        ? coop.back(s, room)
+        : [h("div", { class: "actions" }, h("button", { class: "primary", "data-focus": "leave", click: () => void act("/api/mission/stop") }, t(m.shift ? "oncall.abandon" : "mission.leave")))]),
     ];
   });
 }
@@ -662,7 +678,8 @@ function refreshDiff(s: State): void {
 
 function drawScene(s: State): void {
   const show = inMission(s);
-  region(el.scene, [currentLang(), show, show && s.world], () => {
+  const duo = s.mission.phase === "active" && s.mission.coop !== undefined && s.coop.room?.guest?.online === true && !s.coop.room.alone;
+  region(el.scene, [currentLang(), show, show && s.world, duo], () => {
     if (!show) return [];
     const radar = (text?: string): HTMLElement | null => (text ? h("span", { class: "radar" }, text) : null);
     const workload = (w: Workload): HTMLElement =>
@@ -680,6 +697,7 @@ function drawScene(s: State): void {
           h("span", { class: "muted" }, ` ${p.reason}${p.restarts > 0 ? `, ${t("scene.restarts", { n: p.restarts })}` : ""}`),
           radar(p.warning),
         ),
+        duo && h("button", { class: "point", "data-focus": `look-${p.name}`, "aria-label": t("coop.say.look.label", { pod: p.name }), click: () => coop.act("say", `look:${p.name}`) }, icon("target"), t("coop.say.look.button")),
       );
     return [
       h("h3", {}, icon("server"), t("scene.title")),
@@ -694,10 +712,15 @@ function drawStage(s: State): void {
   if (!stage) return;
   if (inMission(s)) {
     const m = s.mission;
+    const code = current(s)?.shift?.code;
     // A shift takes place in one of the six worlds, always the same for its code.
-    const world = s.shift?.shift ? 1 + ([...s.shift.shift.code].reduce((n, c) => n + c.charCodeAt(0), 0) % worlds.length) : (current(s)?.world ?? 1);
+    const world = code ? 1 + ([...code].reduce((n, c) => n + c.charCodeAt(0), 0) % worlds.length) : (current(s)?.world ?? 1);
     const total = m.goals.length + m.hidden;
-    stage.showArena(world, s.world.pods, m.budget === undefined || s.shift ? null : { total, alive: total - m.checks.filter(Boolean).length });
+    stage.showArena(world, s.world.pods, m.budget === undefined || s.shift || m.coop ? null : { total, alive: total - m.checks.filter(Boolean).length }, coop.duo(s));
+    return;
+  }
+  if (tab === "coop") {
+    stage.showCamp(coop.camp(s));
     return;
   }
   const world = missions.find((x) => x.id === selected)?.world ?? 1;
@@ -726,7 +749,10 @@ function render(): void {
   drawAlert(s);
   drawToast(s);
   drawTabs(s);
-  if (m && s.mission.phase === "active") drawActive(s, m);
+  if (m && s.mission.phase === "active" && s.mission.coop) {
+    coop.drawGame(el.main, s, m);
+    tickClock();
+  } else if (m && s.mission.phase === "active") drawActive(s, m);
   else if (m && s.mission.phase === "failed") drawFailed(s, m);
   else if (m && s.mission.phase === "completed" && s.mission.earned) {
     drawDebrief(s, m);
@@ -736,6 +762,7 @@ function render(): void {
     const n = Object.keys(s.profile.collection).length;
     collection.draw(el.main, s, meter("collection.progress", Math.floor((n / Math.max(1, collectibles.length)) * 100), "budget"));
   } else if (tab === "codex") drawCodex();
+  else if (tab === "coop") coop.draw(el.main, s);
   else if (tab === "oncall") onCall.draw(el.main, s);
   else if (tab === "trophies") drawTrophies(s);
   else drawMissions(s);
@@ -745,9 +772,20 @@ function render(): void {
   drawStage(s);
   region(el.terminalTitle, currentLang(), () => [h("strong", { id: "terminal-title" }, icon("terminal"), t("terminal.title")), h("span", { class: "muted" }, t("terminal.leave"))]);
   // One shell for each mission: an Alias Pack just bought works in the next.
-  if (busy && !terminal) {
+  // In a game for two also another role, or a guest who comes back, needs another.
+  const shell = !busy ? "" : s.mission.coop ? `${s.mission.coop.game} ${s.coop.room?.alone}` : "solo";
+  const cut = s.coop.link?.status === "lost";
+  if (terminal && busy && shell !== shellOf) {
+    terminal.close();
+    terminal = null;
+  }
+  if (busy && !terminal && !cut) {
+    shellOf = shell;
     terminal = openTerminal(el.terminal, focusMain);
     terminal.focus();
+  } else if (terminal && cut) {
+    terminal.close();
+    terminal = null;
   } else if (!busy && terminal) {
     terminal.close();
     terminal = null;
@@ -803,17 +841,23 @@ async function showGame(): Promise<void> {
       const before = phase;
       phase = next;
       if (selected === "") selectNext(s);
+      // A room brings its page with it: after a game, and when the page opens.
+      if (s.coop.side !== "" && next === "idle" && next !== before) tab = "coop";
+      coop.dress(s);
       if (next !== before) actionError = false;
       // Whatever comes next starts with what the player has to read.
       if (next !== before) el.main.closest(".panel")?.scrollTo(0, 0);
-      if (next === "idle" && next !== before) onCall.load(); // it may have opened, or been solved
+      if (next === "idle" && next !== before) {
+        onCall.load(); // it may have opened, or been solved
+        coop.load();
+      }
       refreshDiff(s);
       // Debriefs and locks change only when a mission is completed.
       if (next !== before && next === "completed") {
         void getMissions()
           .then((list) => {
             missions = list;
-            if (!s.shift) selectNext(s);
+            if (!s.shift && !s.mission.coop) selectNext(s);
           })
           .finally(render);
         return;
