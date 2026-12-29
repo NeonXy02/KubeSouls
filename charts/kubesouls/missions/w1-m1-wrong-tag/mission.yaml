@@ -1,0 +1,42 @@
+apiVersion: kubesouls/v1
+kind: Mission
+metadata:
+  id: w1-m1-wrong-tag
+  world: 1
+spec:
+  mode: live
+  difficulty: 1
+  skills: [pods, describe, images]
+  estimatedMinutes: 6
+  budget:
+    limits: { cpu: 200m, memory: 128Mi }
+  title:
+    it: "La lanterna spenta"
+    en: "The Unlit Lantern"
+  briefing:
+    it: "Due lanterne illuminano la sala d'attesa di Pending Plains, ma una non si è mai accesa. Il guardiano giura che sul suo cluster funzionava. Riaccendila: servono entrambe."
+    en: "Two lanterns light the waiting room of Pending Plains, but one never came on. The keeper swears it worked on their cluster. Light it again: both are needed."
+  setup: [manifests/lanterns.yaml]
+  checks:
+    - { type: endpointsReady, service: lantern, min: 2 }
+    - { type: httpGet, service: lantern, port: 80, expectStatus: 200 }
+  stableForSeconds: 3
+  hints:
+    - it: "Prima di riparare, osserva: `kubectl get pods` elenca i pod e il loro stato."
+      en: "Look before you fix: `kubectl get pods` lists the pods and their status."
+    - it: "`kubectl describe pod lantern-2` racconta la storia del pod. Gli eventi sono in fondo, come i titoli di coda."
+      en: "`kubectl describe pod lantern-2` tells the pod's story. The events are at the end, like movie credits."
+    - it: "Confronta l'immagine di `lantern-1` con quella di `lantern-2`, tag compreso. `kubectl get pods -o wide` non la mostra, `describe` sì."
+      en: "Compare the image of `lantern-1` with the one of `lantern-2`, tag included. `kubectl get pods -o wide` does not show it, `describe` does."
+    - it: "Un pod può cambiare immagine da vivo: `kubectl set image pod/lantern-2 lantern=<immagine di lantern-1>`."
+      en: "A pod can change image while alive: `kubectl set image pod/lantern-2 lantern=<image of lantern-1>`."
+  debrief:
+    cause:
+      it: "Il tag dell'immagine di lantern-2 aveva un refuso. Il kubelet non trovava quell'immagine e riprovava ad intervalli sempre più lunghi: ErrImagePull, poi ImagePullBackOff."
+      en: "The image tag of lantern-2 had a typo. The kubelet could not find that image and retried at growing intervals: ErrImagePull, then ImagePullBackOff."
+    fix:
+      it: "Con un tag che esiste, il kubelet avvia il container. Il pod diventa Ready e il Service lo aggiunge ai suoi endpoint."
+      en: "With a tag that exists, the kubelet starts the container. The pod becomes Ready and the Service adds it to its endpoints."
+    command: "kubectl describe pod <name>"
+  solution: solution.sh
+  docs: https://kubernetes.io/docs/concepts/containers/images/

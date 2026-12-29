@@ -1,0 +1,46 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: night-train
+spec:
+  selector:
+    app: night-train
+  ports:
+    - port: 80
+      targetPort: 8080
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: night-train
+  labels:
+    app: night-train
+spec:
+  automountServiceAccountToken: false
+  terminationGracePeriodSeconds: 2
+  securityContext:
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: app
+      image: ${WORKLOAD_IMAGE}
+      imagePullPolicy: IfNotPresent
+      args: [srve]
+      env:
+        - name: MESSAGE
+          value: departing on time
+      ports:
+        - containerPort: 8080
+      readinessProbe:
+        httpGet:
+          path: /healthz
+          port: 8080
+        periodSeconds: 2
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: [ALL]
+      resources:
+        requests: { cpu: 25m, memory: 32Mi }
+        limits: { cpu: 100m, memory: 64Mi }

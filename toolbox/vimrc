@@ -1,0 +1,17 @@
+" vi for the player: colors for YAML, and spaces where YAML wants spaces.
+set encoding=utf-8 notermguicolors background=dark
+filetype plugin indent on
+colorscheme kubesouls
+set number cursorline showmatch incsearch hlsearch wildmenu
+set expandtab tabstop=2 softtabstop=2 shiftwidth=2 autoindent
+set list listchars=tab:»·,trail:·
+set ttimeout ttimeoutlen=50 mouse= scrolloff=2 shortmess+=I
+set directory=/tmp viminfo=
+" The way out, always in sight.
+set laststatus=2 noshowmode
+let g:modes = {'n': 'NORMAL', 'i': 'INSERT', 'R': 'REPLACE', 'v': 'VISUAL', 'V': 'VISUAL', "\<C-v>": 'VISUAL', 'c': 'COMMAND'}
+set statusline=%#ModeMsg#\ %{get(g:modes,mode(),mode())}\ %*\ %t%m\ %=i\ insert\ \ Esc\ \ :wq\ save\ \ :q!\ quit\ %#ModeMsg#\ %l:%c\ 
+" A colon must not move the line that the player is writing.
+autocmd FileType yaml setlocal indentkeys=o,O expandtab shiftwidth=2 softtabstop=2
+" YAML does not allow tabs.
+autocmd FileType yaml syntax match kubesoulsTab /\t/ containedin=ALL

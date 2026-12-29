@@ -1,0 +1,40 @@
+apiVersion: kubesouls/v1
+kind: Mission
+metadata:
+  id: w3-m1-lost-selector
+  world: 3
+spec:
+  mode: live
+  difficulty: 2
+  skills: [services, selectors]
+  estimatedMinutes: 5
+  budget:
+    limits: { cpu: 300m, memory: 192Mi }
+  title:
+    it: "Il selector perduto"
+    en: "The Lost Selector"
+  briefing:
+    it: "La `radio` del villaggio trasmette solo silenzio. I pod stanno benissimo. Il Service giura di essere innocente."
+    en: "The village `radio` plays only silence. The pods are fine. The Service swears it is innocent."
+  setup: [manifests/radio.yaml]
+  checks:
+    - { type: endpointsReady, service: radio, min: 2 }
+    - { type: httpGet, service: radio, port: 80, expectStatus: 200 }
+  stableForSeconds: 3
+  hints:
+    - it: "Chi decide quali pod ricevono traffico?"
+      en: "Who decides which pods get traffic?"
+    - it: "Confronta le label dei pod con il selector del Service."
+      en: "Compare the labels of the pods with the selector of the Service."
+    - it: "Guarda `kubectl get endpointslices`, poi correggi il selector con `kubectl edit service radio`."
+      en: "Look at `kubectl get endpointslices`, then fix the selector with `kubectl edit service radio`."
+  debrief:
+    cause:
+      it: "Il selector chiedeva `tier=antenna`, ma i pod hanno `tier=studio`. Tutte le label del selector devono coincidere, non solo una."
+      en: "The selector asked for `tier=antenna`, but the pods have `tier=studio`. Every label of the selector must match, not just one."
+    fix:
+      it: "Un Service scrive negli EndpointSlice gli indirizzi dei pod che il selector trova. Con il selector giusto la lista si riempie da sola."
+      en: "A Service writes into its EndpointSlices the addresses of the pods that the selector finds. With the right selector the list fills up by itself."
+    command: "kubectl get endpointslices -l kubernetes.io/service-name=radio"
+  solution: solution.sh
+  docs: https://kubernetes.io/docs/concepts/services-networking/service/

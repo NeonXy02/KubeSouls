@@ -1,0 +1,21 @@
+# The hard limits of the whole game: 2 CPU and 2 GiB, split between the two
+# namespaces. The chart reads them from here, and so do the Go tests.
+system:
+  requests.cpu: 150m
+  requests.memory: 192Mi
+  limits.cpu: 750m
+  limits.memory: 512Mi
+  persistentvolumeclaims: "1"
+  requests.storage: 1Gi
+  services.nodeports: "0"
+  services.loadbalancers: "0"
+arena:
+  pods: "12"
+  requests.cpu: 350m
+  requests.memory: 576Mi
+  limits.cpu: 1250m
+  limits.memory: 1536Mi
+  persistentvolumeclaims: "2"
+  requests.storage: 1Gi
+  services.nodeports: "0"
+  services.loadbalancers: "0"

@@ -1,0 +1,24 @@
+apiVersion: kubesouls/v1
+kind: Fault
+id: missing-config
+stage: start
+area: config
+inject:
+  deployment:
+    - { op: add, path: "/spec/template/spec/containers/0/envFrom", value: [{ configMapRef: { name: "${APP}-settings" } }] }
+solve: |
+  kubectl create configmap ${APP}-settings --from-literal=MOOD=calm
+hints:
+  - it: "Il container di `${APP}` è pronto a partire, ma gli manca un foglio di istruzioni."
+    en: "The container of `${APP}` is ready to start, but a sheet of instructions is missing."
+  - it: "Il Deployment `${APP}` legge le variabili da un oggetto che non c'è: gli eventi del pod ne fanno il nome."
+    en: "The Deployment `${APP}` reads its variables from an object that is not there: the events of the pod name it."
+debrief:
+  cause:
+    it: "Il template leggeva le variabili dal ConfigMap `${APP}-settings`, che non esisteva."
+    en: "The template read its variables from the ConfigMap `${APP}-settings`, which did not exist."
+  fix:
+    it: "Il kubelet riprova da solo: appena il ConfigMap compare, il container parte senza un nuovo rollout."
+    en: "The kubelet retries by itself: as soon as the ConfigMap appears, the container starts without a new rollout."
+  command: "kubectl create configmap NAME --from-literal=KEY=value"
+docs: https://kubernetes.io/docs/tasks/configure-pod-container/configure-pod-configmap/

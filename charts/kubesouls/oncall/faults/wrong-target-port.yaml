@@ -1,0 +1,24 @@
+apiVersion: kubesouls/v1
+kind: Fault
+id: wrong-target-port
+stage: network
+area: networking
+inject:
+  service:
+    - { op: replace, path: "/spec/ports/0/targetPort", value: 8081 }
+solve: |
+  kubectl patch service ${APP} --type=json -p '[{"op": "replace", "path": "/spec/ports/0/targetPort", "value": 8080}]'
+hints:
+  - it: "`${APP}` ha endpoint e pod pronti, eppure la porta resta chiusa."
+    en: "`${APP}` has endpoints and ready pods, and still the door stays shut."
+  - it: "Confronta il `targetPort` del Service `${APP}` con la porta nei log del pod."
+    en: "Compare the `targetPort` of the Service `${APP}` with the port in the logs of the pod."
+debrief:
+  cause:
+    it: "Il Service inoltrava alla porta 8081, ma il programma ascolta sulla 8080."
+    en: "The Service forwarded to port 8081, but the program listens on 8080."
+  fix:
+    it: "`port` è la porta del Service, `targetPort` quella del container. Kubernetes non controlla che qualcuno ci ascolti."
+    en: "`port` belongs to the Service, `targetPort` to the container. Kubernetes does not check that anyone listens there."
+  command: "kubectl describe service NAME"
+docs: https://kubernetes.io/docs/concepts/services-networking/service/

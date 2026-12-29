@@ -1,0 +1,188 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kubesouls.invalid/schema/fault.schema.json",
+  "title": "KubeSouls fault, for the On-Call Mode",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "apiVersion",
+    "kind",
+    "id",
+    "stage",
+    "area",
+    "inject",
+    "solve",
+    "hints",
+    "debrief",
+    "docs"
+  ],
+  "properties": {
+    "apiVersion": {
+      "const": "kubesouls/v1"
+    },
+    "kind": {
+      "const": "Fault"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
+    "stage": {
+      "enum": [
+        "create",
+        "schedule",
+        "start",
+        "crash",
+        "ready",
+        "network",
+        "access",
+        "disruption"
+      ],
+      "description": "Where the life of the application stops. Two faults of the same stage never meet in the same application, because one would hide the other."
+    },
+    "area": {
+      "enum": [
+        "compute",
+        "config",
+        "delivery",
+        "networking",
+        "security",
+        "storage"
+      ]
+    },
+    "requires": {
+      "enum": [
+        "storageClass",
+        "networkPolicy"
+      ]
+    },
+    "database": {
+      "type": "boolean",
+      "description": "Adds the healthy database of db.yaml next to the application."
+    },
+    "conflicts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "with",
+          "because"
+        ],
+        "properties": {
+          "with": {
+            "type": "string"
+          },
+          "because": {
+            "$ref": "mission.schema.json#/$defs/text"
+          }
+        }
+      },
+      "description": "Faults that cannot share an application with this one. One side is enough."
+    },
+    "alone": {
+      "$ref": "mission.schema.json#/$defs/text",
+      "description": "Why this fault never shares an application."
+    },
+    "inject": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "description": "JSON patches for the healthy objects, and manifests to add.",
+      "properties": {
+        "deployment": {
+          "$ref": "#/$defs/patch"
+        },
+        "service": {
+          "$ref": "#/$defs/patch"
+        },
+        "database": {
+          "$ref": "#/$defs/patch"
+        },
+        "objects": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "checks": {
+      "$ref": "mission.schema.json#/$defs/checks",
+      "description": "What must hold besides an answer from the application."
+    },
+    "simChecks": {
+      "$ref": "mission.schema.json#/$defs/checks",
+      "description": "The same on a cluster that lacks the required feature."
+    },
+    "simReplacesApp": {
+      "type": "boolean",
+      "description": "Without the feature the application cannot answer, so only simChecks count."
+    },
+    "solve": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A shell script for the toolbox. Only the tests run it."
+    },
+    "hints": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "$ref": "mission.schema.json#/$defs/text"
+      }
+    },
+    "debrief": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cause",
+        "fix",
+        "command"
+      ],
+      "properties": {
+        "cause": {
+          "$ref": "mission.schema.json#/$defs/text"
+        },
+        "fix": {
+          "$ref": "mission.schema.json#/$defs/text"
+        },
+        "command": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "docs": {
+      "type": "string",
+      "pattern": "^https://"
+    }
+  },
+  "$defs": {
+    "patch": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "op",
+          "path"
+        ],
+        "properties": {
+          "op": {
+            "enum": [
+              "add",
+              "remove",
+              "replace"
+            ]
+          },
+          "path": {
+            "type": "string",
+            "pattern": "^/"
+          },
+          "value": {}
+        }
+      }
+    }
+  }
+}

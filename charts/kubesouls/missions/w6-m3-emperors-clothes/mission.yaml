@@ -1,0 +1,39 @@
+apiVersion: kubesouls/v1
+kind: Mission
+metadata:
+  id: w6-m3-emperors-clothes
+  world: 6
+spec:
+  mode: live
+  difficulty: 3
+  skills: [security-context]
+  estimatedMinutes: 7
+  budget:
+    limits: { cpu: 200m, memory: 128Mi }
+  title:
+    it: "I vestiti nuovi di root"
+    en: "Root's New Clothes"
+  briefing:
+    it: "L'`emperor` pretende di entrare come `root`, e alla porta c'è scritto che i `root` non entrano. Nessuno dei due cede, e l'udienza non comincia. Fai iniziare l'udienza senza togliere il cartello."
+    en: "The `emperor` insists on entering as `root`, and the sign on the door says that no `root` may enter. Neither gives in, and the audience never begins. Get it started without taking the sign down."
+  setup: [manifests/emperor.yaml]
+  checks:
+    - { type: httpGet, service: emperor, port: 80, expectStatus: 200 }
+  stableForSeconds: 3
+  hints:
+    - it: "Il pod è stato accettato, ma il container non parte. Il motivo è nello stato."
+      en: "The pod was accepted, but the container does not start. The reason is in its status."
+    - it: "Un `securityContext` contiene due ordini che si contraddicono. Leggilo con `kubectl get deployment emperor -o yaml`."
+      en: "A `securityContext` holds two orders that contradict each other. Read it with `kubectl get deployment emperor -o yaml`."
+    - it: "`runAsUser: 0` significa root. Scegli un altro numero, per esempio 65532, con `kubectl edit deployment emperor`."
+      en: "`runAsUser: 0` means root. Choose another number, for example 65532, with `kubectl edit deployment emperor`."
+  debrief:
+    cause:
+      it: "Il pod dichiarava `runAsNonRoot: true` e insieme `runAsUser: 0`, cioè root. Il nodo ha rispettato il divieto e non ha avviato il container."
+      en: "The pod declared `runAsNonRoot: true` and at the same time `runAsUser: 0`, which is root. The node respected the ban and did not start the container."
+    fix:
+      it: "Il `securityContext` decide con quali privilegi gira il processo. Un utente qualsiasi diverso da 0 basta, se l'applicazione non ha bisogno di root. Quasi mai ne ha."
+      en: "The `securityContext` decides which privileges the process runs with. Any user other than 0 will do, if the application does not need root. It hardly ever does."
+    command: "kubectl explain pod.spec.securityContext"
+  solution: solution.sh
+  docs: https://kubernetes.io/docs/tasks/configure-pod-container/security-context/

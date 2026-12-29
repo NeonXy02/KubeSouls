@@ -1,0 +1,7 @@
+apiVersion: v2
+name: kubesouls
+description: A game to learn Kubernetes by repairing a real cluster, politely.
+type: application
+version: 0.7.0
+appVersion: "0.7.0"
+kubeVersion: ">=1.35.0-0"

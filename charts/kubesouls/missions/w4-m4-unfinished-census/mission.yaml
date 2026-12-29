@@ -1,0 +1,39 @@
+apiVersion: kubesouls/v1
+kind: Mission
+metadata:
+  id: w4-m4-unfinished-census
+  world: 4
+spec:
+  mode: live
+  difficulty: 3
+  skills: [jobs, cronjobs]
+  estimatedMinutes: 7
+  budget:
+    limits: { cpu: 200m, memory: 128Mi }
+  title:
+    it: "Il censimento interrotto"
+    en: "The Unfinished Census"
+  briefing:
+    it: "Ogni notte alle 3 il `census` conta le ossa delle catacombe. Stanotte si è fermato a metà, e il re vuole il totale adesso, non domani. Fai arrivare un conteggio fino in fondo."
+    en: "Every night at 3 the `census` counts the bones of the catacombs. Last night it stopped halfway, and the king wants the total now, not tomorrow. Get one count to the end."
+  setup: [manifests/census.yaml]
+  checks:
+    - { type: jobComplete, selector: app=census }
+  stableForSeconds: 3
+  hints:
+    - it: "Un Job non deve restare acceso: deve finire. Questo è stato fermato prima."
+      en: "A Job is not meant to keep running: it is meant to finish. This one was stopped before."
+    - it: "`kubectl describe job census-last-night` dice chi lo ha fermato, e dopo quanto."
+      en: "`kubectl describe job census-last-night` says who stopped it, and after how long."
+    - it: "Correggi `activeDeadlineSeconds` con `kubectl edit cronjob census`, poi non aspettare le 3: `kubectl create job census-now --from=cronjob/census`."
+      en: "Fix `activeDeadlineSeconds` with `kubectl edit cronjob census`, then do not wait for 3 o'clock: `kubectl create job census-now --from=cronjob/census`."
+  debrief:
+    cause:
+      it: "Il conteggio dura 10 secondi, ma `activeDeadlineSeconds` ne concedeva 4. Scaduto il tempo, Kubernetes ha fermato il Job con `DeadlineExceeded`."
+      en: "The count takes 10 seconds, but `activeDeadlineSeconds` allowed 4. When the time was up, Kubernetes stopped the Job with `DeadlineExceeded`."
+    fix:
+      it: "Un Job porta a termine un lavoro, un CronJob crea Job a orari fissi. Quasi tutto in un Job non si può modificare, quindi si corregge il modello e se ne crea uno nuovo."
+      en: "A Job carries a piece of work to its end, a CronJob creates Jobs at fixed times. Almost nothing in a Job can be edited, so you fix the template and create a new one."
+    command: "kubectl create job census-now --from=cronjob/census"
+  solution: solution.sh
+  docs: https://kubernetes.io/docs/concepts/workloads/controllers/job/

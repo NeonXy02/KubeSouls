@@ -1,0 +1,40 @@
+apiVersion: kubesouls/v1
+kind: Mission
+metadata:
+  id: w1-m3-read-the-logs
+  world: 1
+spec:
+  mode: live
+  difficulty: 1
+  skills: [pods, logs, exec]
+  estimatedMinutes: 6
+  budget:
+    limits: { cpu: 100m, memory: 64Mi }
+  title:
+    it: "Il cancello che borbotta"
+    en: "The Muttering Gate"
+  briefing:
+    it: "Il cancello del binario 7 è in `Running`, ma resta chiuso. Borbotta qualcosa da ore e nessuno si ferma ad ascoltarlo. Aprilo prima che i pod in attesa scrivano una recensione."
+    en: "The gate of platform 7 is `Running`, yet it stays closed. It has been muttering for hours and nobody stops to listen. Open it before the waiting pods write a review."
+  setup: [manifests/gate.yaml]
+  checks:
+    - { type: podsReady, selector: "app=gate", min: 1 }
+    - { type: httpGet, service: gate, port: 80, expectStatus: 200 }
+  stableForSeconds: 3
+  hints:
+    - it: "`Running` non vuol dire pronto: guarda la colonna `READY`. Il motivo lo sa solo il programma dentro il container."
+      en: "`Running` does not mean ready: look at the `READY` column. Only the program inside the container knows why."
+    - it: "Ciò che un programma scrive finisce nei log: `kubectl logs gate`."
+      en: "What a program writes ends up in the logs: `kubectl logs gate`."
+    - it: "`kubectl exec gate -- comando argomenti` esegue un comando dentro il container. Il comando giusto è nei log."
+      en: "`kubectl exec gate -- command arguments` runs a command inside the container. The right command is in the logs."
+  debrief:
+    cause:
+      it: "Il programma aspettava un codice e lo diceva solo nei log. Finché non era pronto, la readiness probe falliva e il Service non gli mandava traffico."
+      en: "The program was waiting for a code, and said so only in the logs. Until it was ready, the readiness probe failed and the Service sent it no traffic."
+    fix:
+      it: "`kubectl exec` esegue il comando accanto al programma, nello stesso container. Accettato il codice, la probe passa e il pod diventa pronto."
+      en: "`kubectl exec` runs the command next to the program, in the same container. Once the code is accepted, the probe passes and the pod becomes ready."
+    command: "kubectl logs <pod>"
+  solution: solution.sh
+  docs: https://kubernetes.io/docs/tasks/debug/debug-application/debug-running-pod/

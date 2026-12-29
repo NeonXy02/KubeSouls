@@ -1,0 +1,68 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: tomb
+spec:
+  selector:
+    app: tomb
+  ports:
+    - port: 80
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: tomb
+spec:
+  replicas: 1
+  serviceName: tomb
+  selector:
+    matchLabels:
+      app: tomb
+  template:
+    metadata:
+      labels:
+        app: tomb
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 2
+      securityContext:
+        runAsNonRoot: true
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: ${WORKLOAD_IMAGE}
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: DATA_DIR
+              value: "/relics"
+            - name: MESSAGE
+              value: "rest in persistence"
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            periodSeconds: 2
+          volumeMounts:
+            - name: relics
+              mountPath: /relics
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests: { cpu: 25m, memory: 32Mi }
+            limits: { cpu: 100m, memory: 64Mi }
+  volumeClaimTemplates:
+    - metadata:
+        name: relics
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: black-marble
+        resources:
+          requests:
+            storage: 100Mi

@@ -1,0 +1,24 @@
+apiVersion: kubesouls/v1
+kind: Fault
+id: wrong-selector
+stage: network
+area: networking
+inject:
+  service:
+    - { op: replace, path: "/spec/selector", value: { app: "${APP}-v2" } }
+solve: |
+  kubectl patch service ${APP} -p '{"spec":{"selector":{"app":"${APP}"}}}'
+hints:
+  - it: "Il pod di `${APP}` sta bene. È il suo Service che cerca qualcun altro."
+    en: "The pod of `${APP}` is fine. Its Service is looking for someone else."
+  - it: "Confronta il selector del Service `${APP}` con `kubectl get pods --show-labels`."
+    en: "Compare the selector of the Service `${APP}` with `kubectl get pods --show-labels`."
+debrief:
+  cause:
+    it: "Il selector del Service cercava `app: ${APP}-v2`, una label che nessun pod ha."
+    en: "The selector of the Service looked for `app: ${APP}-v2`, a label that no pod has."
+  fix:
+    it: "Un Service manda il traffico ai pod pronti con tutte le label del selector. Se non ne trova, la lista degli endpoint resta vuota."
+    en: "A Service sends traffic to the ready pods with all the labels of the selector. If it finds none, the list of endpoints stays empty."
+  command: "kubectl get endpointslices"
+docs: https://kubernetes.io/docs/concepts/services-networking/service/

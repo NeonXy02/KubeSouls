@@ -1,0 +1,48 @@
+apiVersion: kubesouls/v1
+kind: Mission
+metadata:
+  id: w3-boss-it-was-dns
+  world: 3
+spec:
+  mode: live
+  difficulty: 4
+  skills: [dns, services, ports]
+  estimatedMinutes: 12
+  budget:
+    limits: { cpu: 600m, memory: 384Mi }
+  title:
+    it: "It Was DNS"
+    en: "It Was DNS"
+  briefing:
+    it: "Il ponte, il canale e il faro dipendono l'uno dall'altro, e si spengono uno dopo l'altro. Tutti giurano che non è il DNS. Riaccendi la catena prima che finisca l'error budget."
+    en: "The bridge, the canal and the lighthouse depend on each other, and go dark one after the other. Everyone swears that it is not DNS. Light up the chain before the error budget runs out."
+  setup: [manifests/bridge.yaml]
+  checks:
+    - { type: httpGet, service: bridge, port: 80, expectStatus: 200 }
+  boss:
+    errorBudgetSeconds: 600
+    waves:
+      - setup: [manifests/canal.yaml]
+        checks:
+          - { type: httpGet, service: canal, port: 80, expectStatus: 200 }
+      - setup: [manifests/lighthouse.yaml]
+        checks:
+          - { type: httpGet, service: lighthouse, port: 80, expectStatus: 200 }
+  stableForSeconds: 3
+  hints:
+    - it: "Segui la catena da chi non dipende da nessuno verso chi dipende da tutti."
+      en: "Follow the chain from the one that depends on nobody to the one that depends on everybody."
+    - it: "Una `targetPort` può essere un nome, e quel nome deve esistere nel container."
+      en: "A `targetPort` can be a name, and that name must exist in the container."
+    - it: "Se un nome corretto non si risolve, chiediti a quale DNS lo stai chiedendo. Lo decide `dnsPolicy`, nella specifica del pod."
+      en: "If a correct name does not resolve, ask yourself which DNS you are asking. `dnsPolicy`, in the pod spec, decides."
+  debrief:
+    cause:
+      it: "La prima volta era una porta con il nome sbagliato. La seconda era un nome DNS inesistente. La terza era il DNS giusto chiesto al server sbagliato: `dnsPolicy: Default` usa il DNS del nodo, che non conosce i Service."
+      en: "The first time it was a port with the wrong name. The second time it was a DNS name that does not exist. The third time it was the right name asked of the wrong server: `dnsPolicy: Default` uses the DNS of the node, which knows nothing of Services."
+    fix:
+      it: "Con `dnsPolicy: ClusterFirst`, il valore predefinito, il pod chiede al DNS del cluster. Sì, `Default` non è il default. Era il DNS anche nella documentazione."
+      en: "With `dnsPolicy: ClusterFirst`, the default value, the pod asks the DNS of the cluster. Yes, `Default` is not the default. It was DNS even in the documentation."
+    command: "kubectl get pod -l app=lighthouse -o jsonpath='{.items[*].spec.dnsPolicy}'"
+  solution: solution.sh
+  docs: https://kubernetes.io/docs/tasks/administer-cluster/dns-debugging-resolution/

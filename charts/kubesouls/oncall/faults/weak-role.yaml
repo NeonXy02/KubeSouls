@@ -1,0 +1,58 @@
+apiVersion: kubesouls/v1
+kind: Fault
+id: weak-role
+stage: access
+area: security
+conflicts:
+  - with: missing-service-account
+    because:
+      it: "Entrambi cambiano il ServiceAccount del pod."
+      en: "Both change the ServiceAccount of the pod."
+inject:
+  objects: |
+    apiVersion: v1
+    kind: ServiceAccount
+    metadata:
+      name: ${APP}
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata:
+      name: ${APP}-reader
+    rules:
+      - apiGroups: [""]
+        resources: [pods]
+        verbs: [get]
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata:
+      name: ${APP}-reads-pods
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: Role
+      name: ${APP}-reader
+    subjects:
+      - kind: ServiceAccount
+        name: ${APP}
+  deployment:
+    - { op: add, path: "/spec/template/spec/serviceAccountName", value: "${APP}" }
+checks:
+  - { type: accessAllowed, serviceAccount: "${APP}", verb: list, resource: pods, allowed: true }
+  - { type: accessAllowed, serviceAccount: "${APP}", verb: delete, resource: pods, allowed: false }
+solve: |
+  kubectl patch role ${APP}-reader --type=json -p '[{"op": "replace", "path": "/rules/0/verbs", "value": ["get", "list"]}]'
+hints:
+  - it: "`${APP}` può aprire un cassetto alla volta, ma non sa quali cassetti ci sono."
+    en: "`${APP}` may open one drawer at a time, but cannot tell which drawers there are."
+  - it: "Confronta i verbi del Role `${APP}-reader` con ciò che chiede l'obiettivo. Aggiungi solo quello che manca."
+    en: "Compare the verbs of the Role `${APP}-reader` with what the goal asks. Add only what is missing."
+debrief:
+  cause:
+    it: "Il Role concedeva `get` ma non `list`."
+    en: "The Role granted `get` but not `list`."
+  fix:
+    it: "In RBAC ogni verbo è un permesso separato. Leggere un oggetto per nome non permette di elencarli."
+    en: "In RBAC each verb is a separate permission. Reading an object by name does not allow listing them."
+  command: "kubectl auth can-i list pods --as=system:serviceaccount:NAMESPACE:NAME"
+docs: https://kubernetes.io/docs/reference/access-authn-authz/rbac/

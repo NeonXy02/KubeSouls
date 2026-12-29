@@ -1,0 +1,51 @@
+apiVersion: kubesouls/v1
+kind: Mission
+metadata:
+  id: w6-boss-chaos-finale
+  world: 6
+spec:
+  mode: live
+  difficulty: 5
+  skills: [deployments, services, dns, configmaps, oom, service-accounts, pod-security]
+  estimatedMinutes: 15
+  budget:
+    limits: { cpu: 800m, memory: 512Mi }
+  title:
+    it: "Chaos Finale"
+    en: "Chaos Finale"
+  briefing:
+    it: "Il cuore della Cittadella è spento, e ogni sala dipende da quella prima. Il Caos ha preso un guasto da ogni mondo che hai attraversato e li ha messi in fila. Riaccendi `core`, `relay`, `console` e `citadel` prima che finisca l'error budget."
+    en: "The heart of the Citadel is dark, and every hall depends on the one before. Chaos has taken a fault from every world you crossed and lined them up. Light up `core`, `relay`, `console` and `citadel` before the error budget runs out."
+  setup: [manifests/core-v1.yaml, manifests/core-v2.yaml]
+  checks:
+    - { type: httpGet, service: core, port: 80, expectStatus: 200 }
+  boss:
+    errorBudgetSeconds: 900
+    waves:
+      - setup: [manifests/relay.yaml]
+        checks:
+          - { type: httpGet, service: relay, port: 80, expectStatus: 200 }
+      - setup: [manifests/console.yaml]
+        checks:
+          - { type: httpGet, service: console, port: 80, expectStatus: 200 }
+      - setup: [manifests/citadel.yaml]
+        checks:
+          - { type: httpGet, service: citadel, port: 80, expectStatus: 200 }
+  stableForSeconds: 3
+  hints:
+    - it: "Una sala alla volta, da `core` in poi. Se una funzionava e si spegne, guarda quella prima."
+      en: "One hall at a time, starting from `core`. If one worked and goes dark, look at the one before it."
+    - it: "Dopo ogni correzione prova di nuovo: ogni sala nasconde due guasti. Un pod legge le variabili da una ConfigMap solo quando nasce."
+      en: "After each fix, try again: most halls hide two faults. A pod reads its variables from a ConfigMap only when it is born."
+    - it: "Porte, nomi DNS, memoria, identità, privilegi: hai già riparato tutto questo. Il Codex, i log e gli eventi ricordano come."
+      en: "Ports, DNS names, memory, identity, privileges: you have already repaired all of this. The Codex, the logs and the events remember how."
+  debrief:
+    cause:
+      it: "Un rilascio con un'immagine inesistente e una `targetPort` errata, un nome DNS sbagliato dentro una ConfigMap, un limite di memoria troppo basso, un ServiceAccount mancante e un container privilegiato."
+      en: "A release with an image that does not exist and a wrong `targetPort`, a wrong DNS name inside a ConfigMap, a memory limit that was too low, a missing ServiceAccount and a privileged container."
+    fix:
+      it: "Un incidente vero raramente ha una causa sola. Si parte da ciò che non dipende da altro, si corregge, si verifica, e solo dopo si passa oltre. Ora sai farlo."
+      en: "A real incident rarely has a single cause. Start from what depends on nothing else, fix it, verify it, and only then move on. Now you know how."
+    command: "kubectl get events --sort-by=.lastTimestamp"
+  solution: solution.sh
+  docs: https://kubernetes.io/docs/tasks/debug/debug-application/

@@ -1,0 +1,51 @@
+{{- $arena := .Values.namespaces.arena -}}
+{{- $name := printf "%s-guard" $arena -}}
+# The missions teach NetworkPolicies and RBAC, so the player can edit both in
+# the arena. RBAC cannot tell one object from another at creation, nor look
+# inside it: this policy can. It applies to the arena only.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "kubesouls.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [networking.k8s.io]
+        apiVersions: [v1]
+        resources: [networkpolicies]
+        operations: [CREATE, UPDATE, DELETE]
+      - apiGroups: [rbac.authorization.k8s.io]
+        apiVersions: [v1]
+        resources: [roles, rolebindings]
+        operations: [CREATE, UPDATE, DELETE]
+  variables:
+    - name: base
+      expression: "request.name in ['kubesouls-base', 'kubesouls-ingress', 'kubesouls-internal', 'kubesouls-server', 'kubesouls-player']"
+    - name: guest
+      expression: >-
+        request.userInfo.username == 'system:serviceaccount:{{ .Values.namespaces.system }}:player' ||
+        ('system:serviceaccounts:{{ $arena }}' in request.userInfo.groups)
+  validations:
+    - expression: "!(variables.base && variables.guest)"
+      message: "This object belongs to the game, not to the mission. / Questo oggetto fa parte del gioco, non della missione."
+    - expression: >-
+        request.resource.resource != 'networkpolicies' || variables.base || object == null ||
+        !has(object.spec.egress) || object.spec.egress.size() == 0
+      message: "The arena never opens its egress: only ingress rules are allowed here. / L'arena non apre mai l'uscita: qui valgono solo regole di ingress."
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "kubesouls.labels" . | nindent 4 }}
+spec:
+  policyName: {{ $name }}
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: {{ $arena }}

@@ -1,0 +1,24 @@
+apiVersion: kubesouls/v1
+kind: Fault
+id: root-user
+stage: start
+area: security
+inject:
+  deployment:
+    - { op: add, path: "/spec/template/spec/securityContext/runAsUser", value: 0 }
+solve: |
+  kubectl patch deployment ${APP} --type=json -p '[{"op": "remove", "path": "/spec/template/spec/securityContext/runAsUser"}]'
+hints:
+  - it: "Il container di `${APP}` si presenta con troppa autorità."
+    en: "The container of `${APP}` introduces itself with too much authority."
+  - it: "Nel `securityContext` del Deployment `${APP}` ci sono due campi che si contraddicono."
+    en: "In the `securityContext` of the Deployment `${APP}` two fields contradict each other."
+debrief:
+  cause:
+    it: "`runAsNonRoot: true` vieta root, ma `runAsUser: 0` chiedeva proprio root."
+    en: "`runAsNonRoot: true` forbids root, but `runAsUser: 0` asked for exactly that."
+  fix:
+    it: "Il kubelet controlla l'utente prima di avviare il container. Tolto l'utente 0, vale quello dell'immagine, che non è root."
+    en: "The kubelet checks the user before it starts the container. Without user 0, the one of the image applies, which is not root."
+  command: "kubectl get deployment NAME -o yaml"
+docs: https://kubernetes.io/docs/tasks/configure-pod-container/security-context/

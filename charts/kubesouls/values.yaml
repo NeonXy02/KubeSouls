@@ -1,0 +1,55 @@
+# The game lives in two namespaces of its own, which the chart creates and
+# "helm uninstall" removes.
+namespaces:
+  system: kubesouls-system
+  arena: kubesouls-arena
+
+image:
+  # "localhost" suits images loaded by hand into the nodes: a missing image
+  # fails at once, and nothing is ever pulled from a stranger's registry.
+  registry: localhost
+  pullPolicy: IfNotPresent
+  # Empty tag means the appVersion of the chart.
+  tag: ""
+  server:
+    repository: kubesouls/server
+    digest: ""   # sha256:... wins over the tag; set it for published images
+  toolbox:
+    repository: kubesouls/toolbox
+    digest: ""
+  workload:
+    repository: kubesouls/workload
+    digest: ""
+
+# Access token of the web interface. Empty: generated at install time and
+# kept by upgrades.
+token: ""
+
+# Origins accepted besides the host of the request, for example
+# ["https://kubesouls.example.test"]. Needed only by proxies that rewrite Host.
+allowedOrigins: []
+
+# A mission is closed, and the arena emptied, after this time without input.
+idleTimeout: 30m
+
+# true opens every mission from the start, for workshops and tests.
+unlockMissions: false
+
+# true plays the simulated variants of the missions about NetworkPolicies even
+# where the CNI applies them, to try or to test them.
+simulateNetworkPolicy: false
+
+persistence:
+  size: 1Gi          # the quota does not allow more
+  storageClass: ""   # empty: the default class of the cluster
+  # true keeps namespace and saves after "helm uninstall".
+  keepOnUninstall: false
+
+ingress:
+  enabled: false
+  className: ""
+  host: kubesouls.localhost
+  annotations: {}
+  tlsSecretName: ""
+
+# Resources are not configurable on purpose: see files/quotas.yaml.

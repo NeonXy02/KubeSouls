@@ -1,0 +1,29 @@
+apiVersion: kubesouls/v1
+kind: Fault
+id: quota-hog
+stage: create
+area: compute
+conflicts:
+  - with: low-memory
+    because:
+      it: "Entrambi cambiano le risorse del container."
+      en: "Both change the resources of the container."
+inject:
+  deployment:
+    - { op: replace, path: "/spec/template/spec/containers/0/resources", value: { requests: { cpu: 400m, memory: 32Mi }, limits: { cpu: "2", memory: 64Mi } } }
+solve: |
+  kubectl set resources deployment ${APP} --requests=cpu=25m,memory=32Mi --limits=cpu=100m,memory=64Mi
+hints:
+  - it: "`${APP}` vorrebbe partire, ma qualcuno all'ingresso controlla il conto."
+    en: "`${APP}` would like to start, but someone at the door checks the bill."
+  - it: "Confronta `kubectl describe quota` con le risorse richieste dal Deployment `${APP}`."
+    en: "Compare `kubectl describe quota` with the resources of the Deployment `${APP}`."
+debrief:
+  cause:
+    it: "Il pod chiedeva più CPU di quanta la ResourceQuota ne conceda a tutto il namespace."
+    en: "The pod asked for more CPU than the ResourceQuota grants to the whole namespace."
+  fix:
+    it: "La quota si applica alla creazione. Un pod che la supera viene rifiutato, e il ReplicaSet riprova finché la richiesta non è ragionevole."
+    en: "The quota applies at creation. A pod that exceeds it is refused, and the ReplicaSet retries until the request is reasonable."
+  command: "kubectl describe quota"
+docs: https://kubernetes.io/docs/concepts/policy/resource-quotas/

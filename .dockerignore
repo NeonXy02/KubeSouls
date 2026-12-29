@@ -1,0 +1,6 @@
+.git
+.kubeconfig*
+**/node_modules
+web/dist
+README.md
+DECISIONS.md

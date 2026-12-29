@@ -1,0 +1,40 @@
+apiVersion: kubesouls/v1
+kind: Mission
+metadata:
+  id: w6-m1-silent-clerk
+  world: 6
+spec:
+  mode: live
+  difficulty: 3
+  skills: [rbac, roles]
+  estimatedMinutes: 7
+  budget:
+    limits: { cpu: 200m, memory: 128Mi }
+  title:
+    it: "L'archivista muto"
+    en: "The Silent Clerk"
+  briefing:
+    it: "Il `clerk` della Cittadella deve compilare l'elenco dei pod. Può aprire ogni singolo fascicolo, ma all'elenco gli rispondono `Forbidden`. Dagli il permesso che gli manca, e non uno di più: non deve poter eliminare niente."
+    en: "The `clerk` of the Citadel must write the list of the pods. They can open any single file, but asking for the list gets them a `Forbidden`. Give them the permission they lack, and not one more: they must not be able to delete anything."
+  setup: [manifests/clerk.yaml]
+  checks:
+    - { type: accessAllowed, serviceAccount: clerk, verb: list, resource: pods, allowed: true }
+    - { type: accessAllowed, serviceAccount: clerk, verb: delete, resource: pods, allowed: false }
+  stableForSeconds: 3
+  hints:
+    - it: "Un permesso è fatto di tre parti: chi, quale verbo, quale risorsa. Una non basta."
+      en: "A permission has three parts: who, which verb, which resource. One of them falls short."
+    - it: "Chiedi al cluster: `kubectl auth can-i list pods --as=system:serviceaccount:kubesouls-arena:clerk`."
+      en: "Ask the cluster: `kubectl auth can-i list pods --as=system:serviceaccount:kubesouls-arena:clerk`."
+    - it: "Leggere un oggetto è `get`, elencarli è `list`. Aggiungi il verbo con `kubectl edit role archive-reader`."
+      en: "Reading one object is `get`, listing them is `list`. Add the verb with `kubectl edit role archive-reader`."
+  debrief:
+    cause:
+      it: "Il Role `archive-reader` concedeva solo `get`. Per RBAC leggere un oggetto ed elencarli tutti sono due permessi distinti."
+      en: "The Role `archive-reader` granted only `get`. To RBAC, reading one object and listing them all are two separate permissions."
+    fix:
+      it: "Un Role elenca i verbi permessi, un RoleBinding li assegna a qualcuno. Ciò che non è concesso è vietato, quindi si aggiunge solo quello che serve."
+      en: "A Role lists the allowed verbs, a RoleBinding gives them to someone. What is not granted is forbidden, so you add only what is needed."
+    command: "kubectl auth can-i --list --as=system:serviceaccount:kubesouls-arena:clerk"
+  solution: solution.sh
+  docs: https://kubernetes.io/docs/reference/access-authn-authz/rbac/

@@ -1,0 +1,29 @@
+# Shell of the player. The terminal of the game gives a meaning to the 16 basic
+# colors, so everything here follows the theme that the player wears.
+PROMPT_COMMAND=prompt
+prompt() {
+  local arrow='1;32'
+  [ $? -eq 0 ] || arrow='1;31' # red after a command that failed
+  PS1="\[\e[1;33m\]▲ \[\e[1;36m\]player\[\e[0;90m\]@\[\e[1;35m\]arena \[\e[1;34m\]\w \[\e[${arrow}m\]❯\[\e[0m\] "
+}
+export EDITOR=vi KUBE_EDITOR=vi PAGER=less LESS=-R
+# kubecolor runs kubectl and colors what it prints on the terminal, never in a pipe.
+export KUBECOLOR_PRESET=dark
+export JQ_COLORS='0;90:0;35:0;35:0;33:0;32:0;37:0;37:1;36'
+export GREP_COLORS='mt=1;31'
+export BAT_CACHE_PATH=/etc/kubesouls/bat-cache BAT_THEME=kubesouls BAT_STYLE=plain BAT_PAGING=never
+alias kubectl=kubecolor
+alias ls='ls --color=auto' ll='ls -l --color=auto' grep='grep --color=auto'
+alias cat=bat
+HISTFILE="$HOME/.bash_history"
+cd "$HOME"
+printf '\e[1;33m      )\n     ) \\      \e[1;37mKubeSouls\e[0m\n\e[1;33m    / ) (     \e[0;37mkubectl: solo nell'"'"'arena / arena only\n\e[1;31m    \\(_)/     \e[0;37mEditor: \e[1;36mvi file.yaml\e[0m\n\n'
+# The Alias Pack, an upgrade of the shop. Nothing stops you from typing
+# "alias k=kubectl" by hand. That is called experience.
+if [ -n "$KUBESOULS_ALIAS_PACK" ]; then
+  source /usr/share/bash-completion/bash_completion
+  source /etc/kubesouls/kubectl-completion
+  alias k=kubectl
+  complete -o default -F __start_kubectl k
+  echo 'Alias Pack: k = kubectl, Tab completa / completes'
+fi

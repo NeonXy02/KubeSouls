@@ -1,0 +1,40 @@
+apiVersion: kubesouls/v1
+kind: Mission
+metadata:
+  id: w2-m2-half-rollout
+  world: 2
+spec:
+  mode: live
+  difficulty: 2
+  skills: [deployments, rollout, rollback]
+  estimatedMinutes: 5
+  budget:
+    limits: { cpu: 400m, memory: 256Mi }
+  title:
+    it: "Il tram a metà"
+    en: "The Half-Finished Tram"
+  briefing:
+    it: "La nuova versione del tram è uscita ieri sera, e da allora è ferma a metà. I passeggeri viaggiano ancora, ma il Comune vuole una linea sola e completa. Porta `tram` a 3 copie pronte di una sola versione."
+    en: "The new version of the tram went out last night, and has been stuck halfway ever since. Passengers still travel, but the city wants one complete line. Bring `tram` to 3 ready copies of a single version."
+  setup: [manifests/tram-v1.yaml, manifests/tram-v2.yaml]
+  checks:
+    - { type: rolloutComplete, deployment: tram, min: 3 }
+    - { type: httpGet, service: tram, port: 80, expectStatus: 200 }
+  stableForSeconds: 3
+  hints:
+    - it: "Un Deployment sostituisce i pod pochi alla volta, e si ferma se quelli nuovi non partono."
+      en: "A Deployment replaces its pods a few at a time, and stops if the new ones do not start."
+    - it: "Guarda a che punto è con `kubectl rollout status deployment tram` e le versioni precedenti con `kubectl rollout history deployment tram`."
+      en: "See where it is with `kubectl rollout status deployment tram`, and the earlier versions with `kubectl rollout history deployment tram`."
+    - it: "Tornare indietro è un'operazione normale: `kubectl rollout undo deployment tram`."
+      en: "Going back is a normal operation: `kubectl rollout undo deployment tram`."
+  debrief:
+    cause:
+      it: "La versione 2 usava un'immagine che non esiste. Il rollout si è fermato al primo pod nuovo, e quelli vecchi hanno continuato a servire."
+      en: "Release 2 used an image that does not exist. The rollout stopped at the first new pod, and the old ones kept serving."
+    fix:
+      it: "Il Deployment conserva i ReplicaSet precedenti. `rollout undo` riporta in vita quello di prima, senza ricostruire nulla. Correggere l'immagine funziona allo stesso modo."
+      en: "The Deployment keeps its earlier ReplicaSets. `rollout undo` brings the previous one back without rebuilding anything. Fixing the image works just as well."
+    command: "kubectl rollout undo deployment tram"
+  solution: solution.sh
+  docs: https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#rolling-back-a-deployment

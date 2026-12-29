@@ -1,0 +1,75 @@
+{{- $ns := .Values.namespaces.system -}}
+# kubectl settings of the player: the arena is the default namespace.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: toolbox-kubeconfig
+  namespace: {{ $ns }}
+  labels:
+    {{- include "kubesouls.labels" . | nindent 4 }}
+data:
+  config: |
+    apiVersion: v1
+    kind: Config
+    clusters:
+      - name: here
+        cluster:
+          server: https://kubernetes.default.svc
+          certificate-authority: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+    users:
+      - name: player
+        user:
+          tokenFile: /var/run/secrets/kubernetes.io/serviceaccount/token
+    contexts:
+      - name: arena
+        context: { cluster: here, user: player, namespace: {{ .Values.namespaces.arena }} }
+    current-context: arena
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: toolbox
+  namespace: {{ $ns }}
+  labels:
+    {{- include "kubesouls.labels" . | nindent 4 }}
+    app.kubernetes.io/component: toolbox
+spec:
+  replicas: 1
+  serviceName: toolbox
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: toolbox
+  template:
+    metadata:
+      labels:
+        {{- include "kubesouls.labels" . | nindent 8 }}
+        app.kubernetes.io/component: toolbox
+    spec:
+      serviceAccountName: player
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 5
+      securityContext:
+        {{- include "kubesouls.podSecurity" . | nindent 8 }}
+      containers:
+        - name: toolbox
+          image: {{ include "kubesouls.image" (list . "toolbox") }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- include "kubesouls.containerSecurity" . | nindent 12 }}
+          env:
+            - { name: KUBECONFIG, value: /etc/kubesouls/kube/config }
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 250m, memory: 256Mi }
+          volumeMounts:
+            - { name: home, mountPath: /home/player }
+            - { name: tmp, mountPath: /tmp }
+            - { name: kubeconfig, mountPath: /etc/kubesouls/kube, readOnly: true }
+      volumes:
+        - name: home
+          emptyDir: { sizeLimit: 64Mi }
+        - name: tmp
+          emptyDir: { sizeLimit: 64Mi }
+        - name: kubeconfig
+          configMap: { name: toolbox-kubeconfig }

@@ -1,0 +1,58 @@
+# Everything runs against the dedicated kind cluster and its own kubeconfig,
+# never against the current context of the user. CLUSTER=another-name works on a
+# second cluster, for example to develop without touching a game in progress.
+CLUSTER    ?= kubesouls
+KUBECONFIG := $(CURDIR)/$(if $(filter kubesouls,$(CLUSTER)),.kubeconfig,.kubeconfig-$(CLUSTER))
+export KUBECONFIG
+VERSION    := $(shell sed -n 's/^appVersion: "\(.*\)"/\1/p' charts/kubesouls/Chart.yaml)
+IMAGES     := server toolbox workload
+PORT       ?= 8080
+
+.PHONY: up cluster images load install restart play token test e2e e2e-shards uninstall down
+
+up: cluster images load install ## From nothing to a running game
+
+cluster:
+	@kind get clusters 2>/dev/null | grep -qx $(CLUSTER) \
+	  && kind export kubeconfig --name $(CLUSTER) --kubeconfig $(KUBECONFIG) \
+	  || kind create cluster --name $(CLUSTER) --config hack/kind.yaml --kubeconfig $(KUBECONFIG)
+
+images: $(IMAGES:%=image-%)
+
+image-%:
+	docker build --target $* -t localhost/kubesouls/$*:$(VERSION) .
+
+load:
+	kind load docker-image --name $(CLUSTER) $(IMAGES:%=localhost/kubesouls/%:$(VERSION))
+
+install:
+	helm upgrade --install kubesouls charts/kubesouls
+	kubectl -n kubesouls-system rollout status deployment/kubesouls --timeout=180s
+	kubectl -n kubesouls-system rollout status statefulset/toolbox --timeout=180s
+
+restart: ## After "make images load", since the tag stays the same
+	kubectl -n kubesouls-system rollout restart deployment/kubesouls statefulset/toolbox
+
+play: ## Leave it running, then open http://localhost:8080
+	kubectl -n kubesouls-system port-forward service/kubesouls $(PORT):80
+
+token:
+	@kubectl -n kubesouls-system get secret kubesouls-token -o jsonpath='{.data.token}' | base64 -d; echo
+
+test: ## Unit tests, without a cluster
+	hack/go.sh vet ./...
+	hack/go.sh test -count=1 ./... # the cache misses changes to the chart
+	helm lint charts/kubesouls
+
+e2e: ## Every mission on the real cluster: broken, solved, clean
+	CLUSTER=$(CLUSTER) hack/e2e.sh
+
+e2e-shards: ## The same, split between SHARDS games that run together
+	CLUSTER=$(CLUSTER) hack/e2e-shards.sh
+
+uninstall:
+	helm uninstall kubesouls --wait
+
+down: ## Deletes only the dedicated cluster
+	kind delete cluster --name $(CLUSTER) --kubeconfig $(KUBECONFIG)
+	rm -f $(KUBECONFIG)

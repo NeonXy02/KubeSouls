@@ -1,0 +1,42 @@
+apiVersion: kubesouls/v1
+kind: Mission
+metadata:
+  id: w1-m4-bad-command
+  world: 1
+spec:
+  mode: live
+  difficulty: 2
+  skills: [pods, commands, logs]
+  estimatedMinutes: 8
+  budget:
+    limits: { cpu: 100m, memory: 64Mi }
+  title:
+    it: "Il treno che inciampa"
+    en: "The Stumbling Train"
+  briefing:
+    it: "Il treno notturno parte, fa due metri, cade e riparte. Ogni volta aspetta un po' di più, come chi preme snooze. Fallo restare sui binari."
+    en: "The night train departs, moves two meters, falls and departs again. Each time it waits a little longer, like someone hitting snooze. Keep it on the rails."
+  setup: [manifests/train.yaml]
+  checks:
+    - { type: podsReady, selector: "app=night-train", min: 1 }
+    - { type: httpGet, service: night-train, port: 80, expectStatus: 200 }
+  stableForSeconds: 3
+  hints:
+    - it: "`CrashLoopBackOff` significa che il programma si avvia ed esce, più volte. Prima di uscire, di solito dice perché: `kubectl logs night-train`."
+      en: "`CrashLoopBackOff` means that the program starts and exits, again and again. It usually says why before it leaves: `kubectl logs night-train`."
+    - it: "Gli argomenti del programma sono in `spec.containers[].args`. Kubernetes non permette di cambiarli in un pod che esiste già."
+      en: "The arguments of the program are in `spec.containers[].args`. Kubernetes does not let you change them in a pod that already exists."
+    - it: "Salva il pod in un file con `kubectl get pod night-train -o yaml > train.yaml` e correggilo con `vi train.yaml`: `i` per scrivere, poi Esc e `:wq` per salvare."
+      en: "Save the pod to a file with `kubectl get pod night-train -o yaml > train.yaml` and fix it with `vi train.yaml`: `i` to write, then Esc and `:wq` to save."
+    - it: "`kubectl replace --force -f train.yaml` elimina il vecchio pod e crea quello corretto."
+      en: "`kubectl replace --force -f train.yaml` deletes the old pod and creates the fixed one."
+  debrief:
+    cause:
+      it: "Il container partiva con l'argomento `srve`, che il programma non conosce. Usciva con un errore, e il kubelet lo riavviava ad intervalli sempre più lunghi."
+      en: "The container started with the argument `srve`, which the program does not know. It exited with an error, and the kubelet restarted it at growing intervals."
+    fix:
+      it: "Quasi tutti i campi di un pod sono immutabili, quindi il pod va ricreato. È uno dei motivi per cui nel mondo 2 li lascerai creare a un Deployment."
+      en: "Almost every field of a pod is immutable, so the pod must be created again. That is one reason why in world 2 you will let a Deployment create them."
+    command: "kubectl logs <pod> --previous"
+  solution: solution.sh
+  docs: https://kubernetes.io/docs/tasks/inject-data-application/define-command-argument-container/

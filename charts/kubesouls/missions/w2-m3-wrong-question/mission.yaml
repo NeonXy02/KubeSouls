@@ -1,0 +1,40 @@
+apiVersion: kubesouls/v1
+kind: Mission
+metadata:
+  id: w2-m3-wrong-question
+  world: 2
+spec:
+  mode: live
+  difficulty: 2
+  skills: [probes, readiness]
+  estimatedMinutes: 6
+  budget:
+    limits: { cpu: 300m, memory: 192Mi }
+  title:
+    it: "La domanda sbagliata"
+    en: "The Wrong Question"
+  briefing:
+    it: "Gli impiegati dell'`embassy` sono svegli, lavorano e non hanno mai avuto un riavvio. Lo sportello però resta chiuso, e la fila arriva fino al mondo 1. Fai aprire l'ambasciata."
+    en: "The clerks of the `embassy` are awake, working, and have never restarted. The counter stays closed all the same, and the queue reaches back to world 1. Get the embassy to open."
+  setup: [manifests/embassy.yaml]
+  checks:
+    - { type: endpointsReady, service: embassy, min: 2 }
+    - { type: httpGet, service: embassy, port: 80, expectStatus: 200 }
+  stableForSeconds: 3
+  hints:
+    - it: "`Running` e pronto non sono la stessa cosa. Guarda la colonna READY."
+      en: "`Running` and ready are not the same thing. Look at the READY column."
+    - it: "Kubernetes chiede a ogni pod se è pronto. `kubectl describe pod` mostra la domanda, la risposta e il motivo."
+      en: "Kubernetes asks each pod whether it is ready. `kubectl describe pod` shows the question, the answer and the reason."
+    - it: "I log dicono a quale percorso risponde l'applicazione. Correggi la `readinessProbe` con `kubectl edit deployment embassy`."
+      en: "The logs say which path the application answers on. Fix the `readinessProbe` with `kubectl edit deployment embassy`."
+  debrief:
+    cause:
+      it: "La `readinessProbe` chiedeva `/ready-or-not`, che risponde 404. I container funzionavano, ma nessuno veniva dichiarato pronto, quindi il Service non mandava traffico."
+      en: "The `readinessProbe` asked for `/ready-or-not`, which answers 404. The containers worked, but none was declared ready, so the Service sent no traffic."
+    fix:
+      it: "La readiness decide chi riceve traffico, non chi viene riavviato. Con il percorso giusto, i pod entrano tra gli endpoint del Service."
+      en: "Readiness decides who gets traffic, not who gets restarted. With the right path, the pods join the endpoints of the Service."
+    command: "kubectl describe pod -l app=embassy"
+  solution: solution.sh
+  docs: https://kubernetes.io/docs/concepts/workloads/pods/probes/

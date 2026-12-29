@@ -1,0 +1,41 @@
+apiVersion: kubesouls/v1
+kind: Mission
+metadata:
+  id: w5-m2-greedy-cells
+  world: 5
+spec:
+  mode: live
+  difficulty: 3
+  skills: [resource-quotas, resources]
+  estimatedMinutes: 7
+  budget:
+    overcommit: true   # the quota is part of the mission
+    limits: { cpu: 400m, memory: 256Mi }
+  title:
+    it: "Celle troppo grandi"
+    en: "Oversized Cells"
+  briefing:
+    it: "Il direttore ha ordinato 3 `cells` e ne vede una sola. Le altre non sono in ritardo, né rotte: non sono mai nate. Fagli trovare tutte e tre."
+    en: "The warden ordered 3 `cells` and sees only one. The others are not late, nor broken: they were never born. Deliver all three."
+  setup: [manifests/cells.yaml]
+  checks:
+    - { type: rolloutComplete, deployment: cells, min: 3 }
+    - { type: httpGet, service: cells, port: 80, expectStatus: 200 }
+  stableForSeconds: 3
+  hints:
+    - it: "Il pod che manca non ha eventi, perché non esiste. Chi doveva crearlo sì."
+      en: "The missing pod has no events, because it does not exist. Whoever had to create it does."
+    - it: "Leggi `kubectl describe replicaset -l app=cells`, poi `kubectl describe resourcequota`."
+      en: "Read `kubectl describe replicaset -l app=cells`, then `kubectl describe resourcequota`."
+    - it: "Tre celle devono stare insieme nella quota. Riduci le richieste con `kubectl set resources deployment cells --requests=cpu=... --limits=cpu=...`."
+      en: "Three cells must fit in the quota together. Shrink the requests with `kubectl set resources deployment cells --requests=cpu=... --limits=cpu=...`."
+  debrief:
+    cause:
+      it: "Ogni cella chiedeva 200m di CPU, e la ResourceQuota del namespace ne concede 350m in tutto. La seconda è stata rifiutata prima ancora di nascere."
+      en: "Each cell requested 200m of CPU, and the ResourceQuota of the namespace grants 350m in total. The second one was refused before it was even born."
+    fix:
+      it: "La quota conta le richieste dichiarate, non i consumi reali. Una richiesta gonfiata toglie spazio a tutti, anche se il pod non fa nulla."
+      en: "The quota counts declared requests, not real usage. An inflated request takes room from everyone, even when the pod does nothing."
+    command: "kubectl describe resourcequota"
+  solution: solution.sh
+  docs: https://kubernetes.io/docs/concepts/policy/resource-quotas/

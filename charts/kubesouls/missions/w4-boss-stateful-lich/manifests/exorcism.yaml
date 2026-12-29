@@ -1,0 +1,77 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: exorcism
+spec:
+  schedule: "0 3 * * *"
+  jobTemplate:
+    metadata:
+      labels:
+        app: exorcism
+    spec:
+      activeDeadlineSeconds: 3
+      backoffLimit: 0
+      template:
+        metadata:
+          labels:
+            app: exorcism
+        spec:
+          automountServiceAccountToken: false
+          terminationGracePeriodSeconds: 2
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: app
+              image: ${WORKLOAD_IMAGE}
+              imagePullPolicy: IfNotPresent
+              args: [tusk]
+              env:
+                - name: TASK_SECONDS
+                  value: "8"
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: [ALL]
+              resources:
+                requests: { cpu: 25m, memory: 32Mi }
+                limits: { cpu: 100m, memory: 64Mi }
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: exorcism-first-try
+  labels:
+    app: exorcism
+spec:
+  activeDeadlineSeconds: 3
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        app: exorcism
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 2
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: ${WORKLOAD_IMAGE}
+          imagePullPolicy: IfNotPresent
+          args: [tusk]
+          env:
+            - name: TASK_SECONDS
+              value: "8"
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests: { cpu: 25m, memory: 32Mi }
+            limits: { cpu: 100m, memory: 64Mi }

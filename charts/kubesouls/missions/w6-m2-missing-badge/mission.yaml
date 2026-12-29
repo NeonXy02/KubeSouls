@@ -1,0 +1,39 @@
+apiVersion: kubesouls/v1
+kind: Mission
+metadata:
+  id: w6-m2-missing-badge
+  world: 6
+spec:
+  mode: live
+  difficulty: 3
+  skills: [service-accounts]
+  estimatedMinutes: 6
+  budget:
+    limits: { cpu: 200m, memory: 128Mi }
+  title:
+    it: "Il tesserino smarrito"
+    en: "The Missing Badge"
+  briefing:
+    it: "Il `courier` è stato assunto, il contratto è firmato e l'ufficio lo aspetta. Non è mai arrivato nemmeno all'ingresso. Fallo entrare al lavoro."
+    en: "The `courier` has been hired, the contract is signed and the office is waiting. They never even made it to the entrance. Get them to work."
+  setup: [manifests/courier.yaml]
+  checks:
+    - { type: httpGet, service: courier, port: 80, expectStatus: 200 }
+  stableForSeconds: 3
+  hints:
+    - it: "Non c'è nessun pod. Chi doveva crearlo ha lasciato scritto perché non ci riesce."
+      en: "There is no pod. Whoever had to create it has written down why they cannot."
+    - it: "Ogni pod lavora con l'identità di un ServiceAccount. Confronta `kubectl describe replicaset -l app=courier` con `kubectl get serviceaccounts`."
+      en: "Every pod works with the identity of a ServiceAccount. Compare `kubectl describe replicaset -l app=courier` with `kubectl get serviceaccounts`."
+    - it: "Crea quello che manca con `kubectl create serviceaccount`. I nuovi tentativi arrivano sempre più di rado: `kubectl rollout restart deployment courier` evita l'attesa."
+      en: "Create the missing one with `kubectl create serviceaccount`. New attempts come less and less often: `kubectl rollout restart deployment courier` skips the wait."
+  debrief:
+    cause:
+      it: "Il Deployment usava il ServiceAccount `courier-badge`, che non esisteva. Senza identità, il pod viene rifiutato prima di nascere."
+      en: "The Deployment used the ServiceAccount `courier-badge`, which did not exist. Without an identity, the pod is refused before it is born."
+    fix:
+      it: "Il ServiceAccount è l'identità di un pod davanti all'API. Un namespace ne ha sempre uno, `default`, e gli altri vanno creati prima dei pod che li usano."
+      en: "The ServiceAccount is the identity of a pod before the API. A namespace always has one, `default`, and the others must exist before the pods that use them."
+    command: "kubectl get serviceaccounts"
+  solution: solution.sh
+  docs: https://kubernetes.io/docs/concepts/security/service-accounts/

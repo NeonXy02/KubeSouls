@@ -1,0 +1,48 @@
+apiVersion: kubesouls/v1
+kind: Fault
+id: closed-policy
+stage: network
+area: networking
+requires: networkPolicy
+database: true   # adds db.yaml
+inject:
+  objects: |
+    apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata:
+      name: ${APP}-db
+    spec:
+      podSelector:
+        matchLabels:
+          app: ${APP}-db
+      policyTypes: [Ingress]
+      ingress:
+        - from:
+            - podSelector:
+                matchLabels:
+                  app: ${APP}-old
+          ports:
+            - protocol: TCP
+              port: 8080
+  deployment:
+    - { op: add, path: "/spec/template/spec/containers/0/env/-", value: { name: UPSTREAM, value: "http://${APP}-db" } }
+  database:
+    - { op: add, path: "/spec/template/metadata/labels/kubesouls.io~1guarded", value: "true" }
+simChecks:
+  - { type: policyAllows, from: "app=${APP}", to: "app=${APP}-db", port: 8080 }
+solve: |
+  kubectl patch networkpolicy ${APP}-db --type=json -p '[{"op": "replace", "path": "/spec/ingress/0/from/0/podSelector/matchLabels/app", "value": "${APP}"}]'
+hints:
+  - it: "`${APP}` bussa al suo database, che è in casa ma ha ordini precisi."
+    en: "`${APP}` knocks at its database, which is in but has strict orders."
+  - it: "Leggi `kubectl describe networkpolicy ${APP}-db`: chi può entrare non è `${APP}`."
+    en: "Read `kubectl describe networkpolicy ${APP}-db`: the one who may enter is not `${APP}`."
+debrief:
+  cause:
+    it: "La NetworkPolicy del database accettava solo i pod con `app: ${APP}-old`."
+    en: "The NetworkPolicy of the database only accepted pods with `app: ${APP}-old`."
+  fix:
+    it: "Se una policy seleziona un pod, entra solo il traffico permesso da almeno una regola. Il resto viene scartato in silenzio, e chi chiama vede un timeout."
+    en: "Once a policy selects a pod, only traffic that at least one rule allows gets in. The rest is dropped in silence, and the caller sees a timeout."
+  command: "kubectl describe networkpolicy NAME"
+docs: https://kubernetes.io/docs/concepts/services-networking/network-policies/

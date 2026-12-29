@@ -1,0 +1,24 @@
+apiVersion: kubesouls/v1
+kind: Fault
+id: wrong-probe-path
+stage: ready
+area: delivery
+inject:
+  deployment:
+    - { op: replace, path: "/spec/template/spec/containers/0/readinessProbe/httpGet/path", value: "/ready" }
+solve: |
+  kubectl patch deployment ${APP} --type=json -p '[{"op": "replace", "path": "/spec/template/spec/containers/0/readinessProbe/httpGet/path", "value": "/healthz"}]'
+hints:
+  - it: "`${APP}` lavora benissimo, ma nessuno gli crede."
+    en: "`${APP}` works just fine, but nobody believes it."
+  - it: "Gli eventi del pod dicono quale percorso prova la readiness, i log di `${APP}` quale risponde."
+    en: "The events of the pod say which path the readiness probe tries, the logs of `${APP}` which one answers."
+debrief:
+  cause:
+    it: "La readiness probe chiamava `/ready`, che il programma non conosce."
+    en: "The readiness probe called `/ready`, which the program does not know."
+  fix:
+    it: "Un pod non pronto resta in esecuzione ma esce dagli endpoint del Service. Con il percorso giusto torna a ricevere traffico."
+    en: "A pod that is not ready keeps running but leaves the endpoints of the Service. With the right path it gets traffic again."
+  command: "kubectl describe pod NAME"
+docs: https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/

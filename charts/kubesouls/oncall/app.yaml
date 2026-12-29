@@ -1,0 +1,57 @@
+# The healthy application of an On-Call shift. Each fault breaks a copy of it.
+apiVersion: v1
+kind: Service
+metadata:
+  name: ${APP}
+spec:
+  selector:
+    app: ${APP}
+  ports:
+    - port: 80
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ${APP}
+  annotations:
+    kubesouls.io/tested-image: ${WORKLOAD_IMAGE}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate   # at most one pod, so that a whole shift fits in the quota
+  selector:
+    matchLabels:
+      app: ${APP}
+  template:
+    metadata:
+      labels:
+        app: ${APP}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 2
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: ${WORKLOAD_IMAGE}
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: MESSAGE
+              value: "${APP} is open"
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            periodSeconds: 2
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests: { cpu: 25m, memory: 32Mi }
+            limits: { cpu: 100m, memory: 64Mi }

@@ -1,0 +1,40 @@
+apiVersion: kubesouls/v1
+kind: Mission
+metadata:
+  id: w2-m1-empty-square
+  world: 2
+spec:
+  mode: live
+  difficulty: 1
+  skills: [deployments, scaling]
+  estimatedMinutes: 5
+  budget:
+    limits: { cpu: 400m, memory: 256Mi }
+  title:
+    it: "La piazza vuota"
+    en: "The Empty Square"
+  briefing:
+    it: "Nella Replica Republic i cittadini nascono in serie. Oggi il sindaco parla in piazza e non c'è nessuno, nemmeno un errore. Riempi la piazza: servono 3 `citizens` pronti."
+    en: "In the Replica Republic, citizens are made in series. Today the mayor speaks in the square and nobody is there, not even an error. Fill the square: 3 `citizens` must be ready."
+  setup: [manifests/citizens.yaml]
+  checks:
+    - { type: endpointsReady, service: citizens, min: 3 }
+    - { type: httpGet, service: citizens, port: 80, expectStatus: 200 }
+  stableForSeconds: 3
+  hints:
+    - it: "Non c'è nessun pod, eppure qualcuno dovrebbe crearli. Chi?"
+      en: "There are no pods, yet someone should be making them. Who?"
+    - it: "Un Deployment tiene in vita un numero preciso di copie. Leggilo con `kubectl get deployments`."
+      en: "A Deployment keeps an exact number of copies alive. Read it with `kubectl get deployments`."
+    - it: "Il numero si cambia con `kubectl scale deployment nome --replicas=numero`."
+      en: "You change the number with `kubectl scale deployment name --replicas=number`."
+  debrief:
+    cause:
+      it: "Il Deployment `citizens` aveva `replicas: 0`. Nessun pod, e nessun errore: il cluster faceva esattamente ciò che gli era stato chiesto."
+      en: "The Deployment `citizens` had `replicas: 0`. No pods, and no errors: the cluster was doing exactly what it had been told."
+    fix:
+      it: "Un Deployment dichiara quante copie vuoi. Il suo ReplicaSet crea o elimina pod finché il numero reale coincide."
+      en: "A Deployment declares how many copies you want. Its ReplicaSet creates or deletes pods until the real number matches."
+    command: "kubectl scale deployment citizens --replicas=3"
+  solution: solution.sh
+  docs: https://kubernetes.io/docs/concepts/workloads/controllers/deployment/

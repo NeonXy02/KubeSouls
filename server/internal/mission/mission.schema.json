@@ -1,0 +1,500 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kubesouls.invalid/schema/mission.schema.json",
+  "title": "KubeSouls mission",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "apiVersion",
+    "kind",
+    "metadata",
+    "spec"
+  ],
+  "properties": {
+    "apiVersion": {
+      "const": "kubesouls/v1"
+    },
+    "kind": {
+      "const": "Mission"
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "world"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^w[1-6]-(m[1-9]|boss)-[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "world": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 6
+        }
+      }
+    },
+    "spec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "difficulty",
+        "skills",
+        "estimatedMinutes",
+        "budget",
+        "title",
+        "briefing",
+        "setup",
+        "checks",
+        "stableForSeconds",
+        "hints",
+        "debrief",
+        "solution",
+        "docs"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "live"
+          ],
+          "description": "live: real resources. A mission that requires a feature also has simChecks, which the game uses when the cluster lacks it."
+        },
+        "requires": {
+          "description": "Cluster features found by the preflight. Without them the game switches to simChecks and says so.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "storageClass",
+              "metricsServer",
+              "networkPolicy"
+            ]
+          }
+        },
+        "difficulty": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "skills": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        },
+        "estimatedMinutes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 15
+        },
+        "budget": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "limits"
+          ],
+          "properties": {
+            "limits": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "cpu",
+                "memory"
+              ],
+              "properties": {
+                "cpu": {
+                  "type": "string"
+                },
+                "memory": {
+                  "type": "string"
+                }
+              }
+            },
+            "overcommit": {
+              "type": "boolean",
+              "description": "The manifests ask for more than the budget on purpose, so that the quota stops them."
+            }
+          }
+        },
+        "title": {
+          "$ref": "#/$defs/text"
+        },
+        "briefing": {
+          "$ref": "#/$defs/text"
+        },
+        "setup": {
+          "$ref": "#/$defs/setup"
+        },
+        "checks": {
+          "$ref": "#/$defs/checks"
+        },
+        "simChecks": {
+          "description": "Checks that replace the live ones when a required feature is missing.",
+          "$ref": "#/$defs/checks"
+        },
+        "boss": {
+          "description": "Only for bosses. Setup and checks of the mission are the first wave; each wave here arrives when all the checks so far pass.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "errorBudgetSeconds",
+            "waves"
+          ],
+          "properties": {
+            "errorBudgetSeconds": {
+              "description": "The life of the player: it shrinks while any check fails.",
+              "type": "integer",
+              "minimum": 60,
+              "maximum": 1800
+            },
+            "waves": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "setup",
+                  "checks"
+                ],
+                "properties": {
+                  "setup": {
+                    "$ref": "#/$defs/setup"
+                  },
+                  "checks": {
+                    "$ref": "#/$defs/checks"
+                  },
+                  "simChecks": {
+                    "description": "Checks that replace the live ones when a required feature is missing.",
+                    "$ref": "#/$defs/checks"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "stableForSeconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 60
+        },
+        "hints": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/text"
+          }
+        },
+        "debrief": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "cause",
+            "fix",
+            "command"
+          ],
+          "properties": {
+            "cause": {
+              "$ref": "#/$defs/text"
+            },
+            "fix": {
+              "$ref": "#/$defs/text"
+            },
+            "command": {
+              "type": "string"
+            }
+          }
+        },
+        "solution": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]+\\.sh$"
+        },
+        "docs": {
+          "type": "string",
+          "pattern": "^https://kubernetes\\.io/"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "text": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "it",
+        "en"
+      ],
+      "properties": {
+        "it": {
+          "type": "string",
+          "minLength": 1
+        },
+        "en": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "check": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "selector",
+            "min"
+          ],
+          "properties": {
+            "type": {
+              "const": "podsReady"
+            },
+            "selector": {
+              "type": "string",
+              "minLength": 1
+            },
+            "min": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "service",
+            "min"
+          ],
+          "properties": {
+            "type": {
+              "const": "endpointsReady"
+            },
+            "service": {
+              "type": "string",
+              "minLength": 1
+            },
+            "min": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "service",
+            "port",
+            "expectStatus"
+          ],
+          "properties": {
+            "type": {
+              "const": "httpGet"
+            },
+            "service": {
+              "type": "string",
+              "minLength": 1
+            },
+            "port": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            },
+            "path": {
+              "type": "string",
+              "pattern": "^/"
+            },
+            "expectStatus": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 599
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "The Deployment runs only its latest release, with at least min available replicas.",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "deployment",
+            "min"
+          ],
+          "properties": {
+            "type": {
+              "const": "rolloutComplete"
+            },
+            "deployment": {
+              "type": "string",
+              "minLength": 1
+            },
+            "min": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "At least one Job with these labels has completed.",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "selector"
+          ],
+          "properties": {
+            "type": {
+              "const": "jobComplete"
+            },
+            "selector": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "The PersistentVolumeClaim is bound.",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "claim"
+          ],
+          "properties": {
+            "type": {
+              "const": "claimBound"
+            },
+            "claim": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "Simulated: the claim would bind on a cluster with a default StorageClass.",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "claim"
+          ],
+          "properties": {
+            "type": {
+              "const": "claimBindable"
+            },
+            "claim": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "Simulated: the NetworkPolicies let the pods in 'from' reach the pods in 'to'.",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "from",
+            "to",
+            "port"
+          ],
+          "properties": {
+            "type": {
+              "const": "policyAllows"
+            },
+            "from": {
+              "type": "string",
+              "minLength": 1
+            },
+            "to": {
+              "type": "string",
+              "minLength": 1
+            },
+            "port": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "The PodDisruptionBudget lets at least min pods be evicted.",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "pdb",
+            "min"
+          ],
+          "properties": {
+            "type": {
+              "const": "disruptionsAllowed"
+            },
+            "pdb": {
+              "type": "string",
+              "minLength": 1
+            },
+            "min": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "What RBAC answers for a ServiceAccount of the arena. allowed: false asks for a refusal.",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "serviceAccount",
+            "verb",
+            "resource",
+            "allowed"
+          ],
+          "properties": {
+            "type": {
+              "const": "accessAllowed"
+            },
+            "serviceAccount": {
+              "type": "string",
+              "minLength": 1
+            },
+            "verb": {
+              "type": "string",
+              "minLength": 1
+            },
+            "resource": {
+              "type": "string",
+              "minLength": 1
+            },
+            "allowed": {
+              "type": "boolean"
+            }
+          }
+        }
+      ]
+    },
+    "setup": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "pattern": "^manifests/[a-z0-9-]+\\.yaml$"
+      }
+    },
+    "checks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/check"
+      }
+    }
+  }
+}

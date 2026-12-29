@@ -1,0 +1,51 @@
+apiVersion: kubesouls/v1
+kind: Mission
+metadata:
+  id: w2-boss-baron-von-latest
+  world: 2
+spec:
+  mode: live
+  difficulty: 3
+  skills: [deployments, rollback, probes, scaling]
+  estimatedMinutes: 12
+  budget:
+    limits: { cpu: 700m, memory: 448Mi }
+  title:
+    it: "Baron von Latest"
+    en: "Baron von Latest"
+  briefing:
+    it: "Sono le 17:59 di venerdì e il Barone ha appena premuto Deploy. Poi lo ha premuto di nuovo, su un altro servizio, con lo stesso entusiasmo. Rimetti in piedi tutto prima che finisca l'error budget."
+    en: "It is 17:59 on a Friday and the Baron has just pressed Deploy. Then they pressed it again, on another service, with the same enthusiasm. Get everything back up before the error budget runs out."
+  setup: [manifests/gazette-v1.yaml, manifests/gazette-v2.yaml]
+  checks:
+    - { type: httpGet, service: gazette, port: 80, expectStatus: 200 }
+    - { type: rolloutComplete, deployment: gazette, min: 2 }
+  boss:
+    errorBudgetSeconds: 600
+    waves:
+      - setup: [manifests/parade.yaml]
+        checks:
+          - { type: endpointsReady, service: parade, min: 2 }
+          - { type: httpGet, service: parade, port: 80, expectStatus: 200 }
+      - setup: [manifests/decree-v1.yaml, manifests/decree-v2.yaml]
+        checks:
+          - { type: httpGet, service: decree, port: 80, expectStatus: 200 }
+          - { type: rolloutComplete, deployment: decree, min: 1 }
+  stableForSeconds: 3
+  hints:
+    - it: "Il Barone cambia ciò che funzionava. Chiediti com'era prima."
+      en: "The Baron changes what used to work. Ask yourself what it was like before."
+    - it: "Non tutte le versioni precedenti esistono: se manca una storia, confronta il servizio con uno sano."
+      en: "Not every service has an earlier version: without a history, compare it with a healthy one."
+    - it: "Conta le copie, poi guarda porta e tempi delle sonde. Ti servono `rollout undo`, `scale` ed `edit`."
+      en: "Count the copies, then look at the port and timing of the probes. You need `rollout undo`, `scale` and `edit`."
+  debrief:
+    cause:
+      it: "Tre rilasci frettolosi: un `:latest` mai pubblicato, zero copie con una readiness sulla porta sbagliata, e una liveness più veloce dell'avvio."
+      en: "Three hasty releases: a `:latest` that was never published, zero copies with a readiness probe on the wrong port, and a liveness probe faster than the start."
+    fix:
+      it: "Se una versione precedente funzionava, tornare indietro è la correzione più rapida. Prima fermi il danno, poi cerchi la causa con calma."
+      en: "If an earlier version worked, going back is the fastest fix. First stop the damage, then look for the cause in peace."
+    command: "kubectl rollout history deployment gazette"
+  solution: solution.sh
+  docs: https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#rolling-back-a-deployment

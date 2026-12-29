@@ -1,0 +1,39 @@
+apiVersion: kubesouls/v1
+kind: Mission
+metadata:
+  id: w3-m3-wrong-address
+  world: 3
+spec:
+  mode: live
+  difficulty: 3
+  skills: [dns, services, logs]
+  estimatedMinutes: 7
+  budget:
+    limits: { cpu: 400m, memory: 256Mi }
+  title:
+    it: "L'indirizzo che non esiste"
+    en: "The Address That Does Not Exist"
+  briefing:
+    it: "Il `mill` macina grano che arriva dal `granary`, due porte più in là. Da stamattina il mulino risponde 502 e il granaio dice di non aver visto nessuno. Rimetti il pane sulla tavola."
+    en: "The `mill` grinds grain that comes from the `granary`, two doors away. Since this morning the mill answers 502, and the granary says nobody came. Put bread back on the table."
+  setup: [manifests/granary.yaml, manifests/mill.yaml]
+  checks:
+    - { type: httpGet, service: mill, port: 80, expectStatus: 200 }
+  stableForSeconds: 3
+  hints:
+    - it: "Il mulino sta bene, ma cerca qualcosa. I suoi log dicono cosa."
+      en: "The mill is fine, but it is looking for something. Its logs say what."
+    - it: "Il nome DNS completo di un Service è `servizio.namespace.svc.cluster.local`."
+      en: "The full DNS name of a Service is `service.namespace.svc.cluster.local`."
+    - it: "Nello stesso namespace basta il nome del Service. Correggi con `kubectl set env deployment/mill UPSTREAM=http://...`."
+      en: "Inside the same namespace the name of the Service is enough. Fix it with `kubectl set env deployment/mill UPSTREAM=http://...`."
+  debrief:
+    cause:
+      it: "Il mulino cercava `granary` nel namespace `harvest`, che non esiste. Il DNS rispondeva che quel nome non c'è, e aveva ragione."
+      en: "The mill looked for `granary` in the namespace `harvest`, which does not exist. The DNS answered that there is no such name, and it was right."
+    fix:
+      it: "Ogni Service ha un nome DNS che contiene il suo namespace. Il nome corto vale solo tra vicini, dentro lo stesso namespace."
+      en: "Every Service has a DNS name that contains its namespace. The short name works only between neighbours, inside the same namespace."
+    command: "kubectl logs deployment/mill"
+  solution: solution.sh
+  docs: https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/

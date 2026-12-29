@@ -1,0 +1,24 @@
+apiVersion: kubesouls/v1
+kind: Fault
+id: wrong-command
+stage: crash
+area: delivery
+inject:
+  deployment:
+    - { op: add, path: "/spec/template/spec/containers/0/args", value: [server] }
+solve: |
+  kubectl patch deployment ${APP} --type=json -p '[{"op": "replace", "path": "/spec/template/spec/containers/0/args", "value": ["serve"]}]'
+hints:
+  - it: "`${APP}` parte, dice una parola e se ne va. Vale la pena ascoltarla."
+    en: "`${APP}` starts, says a word and leaves. The word is worth hearing."
+  - it: "I log di `${APP}` suggeriscono il comando giusto: confrontalo con `args` nel Deployment."
+    en: "The logs of `${APP}` suggest the right command: compare it with `args` in the Deployment."
+debrief:
+  cause:
+    it: "Il container riceveva l'argomento `server`, che il programma non conosce."
+    en: "The container got the argument `server`, which the program does not know."
+  fix:
+    it: "Il programma usciva con un errore a ogni avvio, e il kubelet lo riavviava sempre più di rado. Con `serve` resta in esecuzione."
+    en: "The program exited with an error at each start, and the kubelet restarted it less and less often. With `serve` it keeps running."
+  command: "kubectl logs deployment/NAME --previous"
+docs: https://kubernetes.io/docs/tasks/inject-data-application/define-command-argument-container/

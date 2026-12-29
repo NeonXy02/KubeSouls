@@ -1,0 +1,24 @@
+apiVersion: kubesouls/v1
+kind: Fault
+id: impossible-node
+stage: schedule
+area: compute
+inject:
+  deployment:
+    - { op: add, path: "/spec/template/spec/nodeSelector", value: { cooling: liquid-nitrogen } }
+solve: |
+  kubectl patch deployment ${APP} --type=json -p '[{"op": "remove", "path": "/spec/template/spec/nodeSelector"}]'
+hints:
+  - it: "Il pod di `${APP}` esiste, ma cerca casa e non la trova."
+    en: "The pod of `${APP}` exists, but it is looking for a home and finds none."
+  - it: "L'evento `FailedScheduling` dice quale requisito nessun nodo soddisfa."
+    en: "The `FailedScheduling` event says which requirement no node meets."
+debrief:
+  cause:
+    it: "Un `nodeSelector` chiedeva un nodo con una label che nessuno ha."
+    en: "A `nodeSelector` asked for a node with a label that none has."
+  fix:
+    it: "Lo scheduler considera solo i nodi che hanno tutte le label richieste. Tolta la pretesa, il primo nodo libero va bene."
+    en: "The scheduler only considers nodes with all the labels asked for. Without the demand, the first free node will do."
+  command: "kubectl describe pod NAME"
+docs: https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/

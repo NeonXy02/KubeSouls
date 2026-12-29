@@ -1,0 +1,43 @@
+apiVersion: kubesouls/v1
+kind: Mission
+metadata:
+  id: w4-m3-marble-tomb
+  world: 4
+spec:
+  mode: live
+  requires: [storageClass]
+  difficulty: 4
+  skills: [persistent-volumes, statefulsets]
+  estimatedMinutes: 8
+  budget:
+    limits: { cpu: 100m, memory: 64Mi }
+  title:
+    it: "La tomba di marmo"
+    en: "The Marble Tomb"
+  briefing:
+    it: "La `tomb` deve custodire le sue reliquie per l'eternità, ma non ha ancora un posto dove metterle. Il marmista aspetta un materiale che nessuno ha mai consegnato. Trovale un volume vero."
+    en: "The `tomb` must keep its relics for eternity, but it still has nowhere to put them. The mason is waiting for a material that nobody ever delivered. Find it a real volume."
+  setup: [manifests/tomb.yaml]
+  checks:
+    - { type: claimBound, claim: relics-tomb-0 }
+    - { type: httpGet, service: tomb, port: 80, expectStatus: 200 }
+  simChecks:
+    - { type: claimBindable, claim: relics-tomb-0 }
+  stableForSeconds: 3
+  hints:
+    - it: "Il pod è `Pending` perché aspetta qualcos'altro che è `Pending`."
+      en: "The pod is `Pending` because it waits for something else that is `Pending`."
+    - it: "Guarda `kubectl get pvc` e `kubectl describe pvc relics-tomb-0`. Se non indichi una classe, il cluster usa quella predefinita."
+      en: "Look at `kubectl get pvc` and `kubectl describe pvc relics-tomb-0`. If you name no class, the cluster uses its default one."
+    - it: "Né il modello del volume né la classe del PVC si possono modificare. Salva lo StatefulSet con `kubectl get statefulset tomb -o yaml > tomb.yaml`, togli `storageClassName`, elimina StatefulSet e PVC, poi ricrea con `kubectl replace --force -f tomb.yaml`."
+      en: "Neither the volume template nor the class of the PVC can be edited. Save the StatefulSet with `kubectl get statefulset tomb -o yaml > tomb.yaml`, remove `storageClassName`, delete both StatefulSet and PVC, then recreate it with `kubectl replace --force -f tomb.yaml`."
+  debrief:
+    cause:
+      it: "Il PVC chiedeva la StorageClass `black-marble`, che non esiste. Nessuno poteva creare il volume, quindi il pod non poteva partire."
+      en: "The PVC asked for the StorageClass `black-marble`, which does not exist. Nobody could create the volume, so the pod could not start."
+    fix:
+      it: "Uno StatefulSet crea un PVC per ogni pod, con un nome fisso. I PVC sopravvivono allo StatefulSet: è una protezione per i dati, e il motivo per cui andava eliminato a mano."
+      en: "A StatefulSet creates one PVC for each pod, with a fixed name. PVCs outlive the StatefulSet: that protects your data, and is why you had to delete this one by hand."
+    command: "kubectl describe pvc relics-tomb-0"
+  solution: solution.sh
+  docs: https://kubernetes.io/docs/concepts/storage/persistent-volumes/

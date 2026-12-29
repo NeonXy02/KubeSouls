@@ -1,0 +1,40 @@
+apiVersion: kubesouls/v1
+kind: Mission
+metadata:
+  id: w5-m3-stubborn-scaler
+  world: 5
+spec:
+  mode: live
+  difficulty: 3
+  skills: [hpa, scaling]
+  estimatedMinutes: 8
+  budget:
+    limits: { cpu: 400m, memory: 256Mi }
+  title:
+    it: "Il termostato testardo"
+    en: "The Stubborn Thermostat"
+  briefing:
+    it: "La `kitchen` ha bisogno di 3 fornelli accesi. Ogni volta che qualcuno li accende, dopo qualche secondo due si spengono da soli. Fai in modo che restino accesi."
+    en: "The `kitchen` needs 3 stoves burning. Every time someone lights them, a few seconds later two go out by themselves. Make them stay lit."
+  setup: [manifests/kitchen.yaml]
+  checks:
+    - { type: endpointsReady, service: kitchen, min: 3 }
+    - { type: httpGet, service: kitchen, port: 80, expectStatus: 200 }
+  stableForSeconds: 25
+  hints:
+    - it: "Provaci: scala a 3 e osserva con `kubectl get pods -w`. Qualcuno ha un'altra opinione."
+      en: "Try it: scale to 3 and watch with `kubectl get pods -w`. Someone has a different opinion."
+    - it: "Un HorizontalPodAutoscaler decide il numero di copie al posto tuo. Cercalo con `kubectl get hpa`."
+      en: "A HorizontalPodAutoscaler decides the number of copies for you. Look for it with `kubectl get hpa`."
+    - it: "Il numero va cambiato dove viene deciso: `kubectl edit hpa kitchen`, campi `minReplicas` e `maxReplicas`."
+      en: "Change the number where it is decided: `kubectl edit hpa kitchen`, fields `minReplicas` and `maxReplicas`."
+  debrief:
+    cause:
+      it: "Un HorizontalPodAutoscaler con `maxReplicas: 1` riportava il Deployment a una copia, qualunque numero scrivessi a mano."
+      en: "A HorizontalPodAutoscaler with `maxReplicas: 1` kept bringing the Deployment back to one copy, whatever number you wrote by hand."
+    fix:
+      it: "Quando un HPA governa un Deployment, `replicas` appartiene a lui. Tu scegli i confini, lui si muove lì dentro in base al carico."
+      en: "When an HPA rules a Deployment, `replicas` belongs to it. You choose the boundaries, and it moves inside them according to the load."
+    command: "kubectl get hpa"
+  solution: solution.sh
+  docs: https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/

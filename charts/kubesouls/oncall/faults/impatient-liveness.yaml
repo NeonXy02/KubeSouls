@@ -1,0 +1,30 @@
+apiVersion: kubesouls/v1
+kind: Fault
+id: impatient-liveness
+stage: crash
+area: delivery
+conflicts:
+  - with: wrong-app-port
+    because:
+      it: "Le due probe fallirebbero per lo stesso motivo apparente."
+      en: "Both probes would fail for the same apparent reason."
+inject:
+  deployment:
+    - { op: add, path: "/spec/template/spec/containers/0/env/-", value: { name: "STARTUP_SECONDS", value: "12" } }
+    - { op: add, path: "/spec/template/spec/containers/0/livenessProbe", value: { httpGet: { path: "/healthz", port: 8080 }, periodSeconds: 2, failureThreshold: 2 } }
+solve: |
+  kubectl patch deployment ${APP} --type=json -p '[{"op": "add", "path": "/spec/template/spec/containers/0/livenessProbe/initialDelaySeconds", "value": 20}]'
+hints:
+  - it: "`${APP}` non muore da solo: qualcuno perde la pazienza prima che sia sveglio."
+    en: "`${APP}` does not die by itself: someone loses patience before it is awake."
+  - it: "Confronta il tempo di avvio scritto nei log di `${APP}` con quanto aspetta la liveness probe."
+    en: "Compare the start time written in the logs of `${APP}` with how long the liveness probe waits."
+debrief:
+  cause:
+    it: "La liveness probe riavviava il container dopo circa 4 secondi, ma l'avvio ne richiede 12."
+    en: "The liveness probe restarted the container after about 4 seconds, but the start takes 12."
+  fix:
+    it: "Con `initialDelaySeconds`, o con una startup probe, il kubelet aspetta la fine dell'avvio prima di giudicare."
+    en: "With `initialDelaySeconds`, or with a startup probe, the kubelet waits for the start to finish before it judges."
+  command: "kubectl describe pod NAME"
+docs: https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/

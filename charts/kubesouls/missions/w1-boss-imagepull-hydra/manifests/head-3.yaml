@@ -1,0 +1,46 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: hydra-3
+spec:
+  selector:
+    head: three
+  ports:
+    - port: 80
+      targetPort: 8080
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: hydra-3
+  labels:
+    head: three
+spec:
+  automountServiceAccountToken: false
+  terminationGracePeriodSeconds: 2
+  securityContext:
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: app
+      image: ${WORKLOAD_REPO}:latest
+      imagePullPolicy: IfNotPresent
+      args: [srve]
+      env:
+        - name: MESSAGE
+          value: head 3 says hello
+      ports:
+        - containerPort: 8080
+      readinessProbe:
+        httpGet:
+          path: /healthz
+          port: 8080
+        periodSeconds: 2
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: [ALL]
+      resources:
+        requests: { cpu: 25m, memory: 32Mi }
+        limits: { cpu: 100m, memory: 64Mi }

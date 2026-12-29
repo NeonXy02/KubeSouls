@@ -1,0 +1,39 @@
+apiVersion: kubesouls/v1
+kind: Mission
+metadata:
+  id: w4-m1-missing-page
+  world: 4
+spec:
+  mode: live
+  difficulty: 2
+  skills: [configmaps, environment]
+  estimatedMinutes: 6
+  budget:
+    limits: { cpu: 200m, memory: 128Mi }
+  title:
+    it: "La pagina mancante"
+    en: "The Missing Page"
+  briefing:
+    it: "La `guide` delle catacombe si rifiuta di partire: dice che al suo manuale manca una pagina. Il bibliotecario controlla e giura che la pagina c'è. Hanno ragione entrambi, quasi."
+    en: "The `guide` of the catacombs refuses to leave: it says a page is missing from its book. The librarian checks and swears the page is there. They are both right, almost."
+  setup: [manifests/guide.yaml]
+  checks:
+    - { type: httpGet, service: guide, port: 80, expectStatus: 200 }
+  stableForSeconds: 3
+  hints:
+    - it: "Il container non è mai partito. Lo stato del pod dice quale fase è fallita."
+      en: "The container never started. The status of the pod says which step failed."
+    - it: "`kubectl describe pod` nomina la chiave che manca. Confrontala con `kubectl get configmap guidebook -o yaml`."
+      en: "`kubectl describe pod` names the missing key. Compare it with `kubectl get configmap guidebook -o yaml`."
+    - it: "Puoi correggere la chiave nella ConfigMap, con `kubectl edit configmap guidebook`, oppure il riferimento nel Deployment."
+      en: "You can fix the key in the ConfigMap, with `kubectl edit configmap guidebook`, or the reference in the Deployment."
+  debrief:
+    cause:
+      it: "Il Deployment leggeva la chiave `inscription`, ma la ConfigMap conteneva `inscripton`. Senza quella chiave Kubernetes non può preparare l'ambiente del container."
+      en: "The Deployment read the key `inscription`, but the ConfigMap contained `inscripton`. Without that key Kubernetes cannot prepare the environment of the container."
+    fix:
+      it: "Una ConfigMap tiene la configurazione fuori dall'immagine. Kubernetes riprova da solo, quindi appena la chiave esiste il pod parte."
+      en: "A ConfigMap keeps the configuration out of the image. Kubernetes tries again by itself, so as soon as the key exists the pod starts."
+    command: "kubectl get configmap guidebook -o yaml"
+  solution: solution.sh
+  docs: https://kubernetes.io/docs/tasks/configure-pod-container/configure-pod-configmap/

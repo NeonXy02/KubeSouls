@@ -1,0 +1,40 @@
+apiVersion: kubesouls/v1
+kind: Mission
+metadata:
+  id: w1-m2-lost-label
+  world: 1
+spec:
+  mode: live
+  difficulty: 1
+  skills: [pods, labels]
+  estimatedMinutes: 5
+  budget:
+    limits: { cpu: 100m, memory: 64Mi }
+  title:
+    it: "Il controllore invisibile"
+    en: "The Invisible Conductor"
+  briefing:
+    it: "Il controllore dell'espresso è al suo posto, in piena salute, e nessun passeggero lo trova. Il Service `conductor` dice di non conoscerlo. Fai in modo che si incontrino."
+    en: "The express conductor is at work, in perfect health, and no passenger can find them. The Service `conductor` claims it has never met them. Bring them together."
+  setup: [manifests/conductor.yaml]
+  checks:
+    - { type: endpointsReady, service: conductor, min: 1 }
+    - { type: httpGet, service: conductor, port: 80, expectStatus: 200 }
+  stableForSeconds: 3
+  hints:
+    - it: "Un Service non cerca i pod per nome. Li riconosce dalle etichette, le label."
+      en: "A Service does not look for pods by name. It recognizes them by their labels."
+    - it: "Guarda le label del pod con `kubectl get pods --show-labels`, e chi cerca il Service con `kubectl describe service conductor`."
+      en: "See the labels of the pod with `kubectl get pods --show-labels`, and who the Service wants with `kubectl describe service conductor`."
+    - it: "Una label si può cambiare a pod acceso: `kubectl label pod conductor chiave=valore --overwrite`."
+      en: "You can change a label while the pod runs: `kubectl label pod conductor key=value --overwrite`."
+  debrief:
+    cause:
+      it: "Il Service cercava pod con la label `train=express`, ma il pod aveva `train=slow`. Nessun pod corrispondeva, quindi il Service non aveva endpoint."
+      en: "The Service wanted pods with the label `train=express`, but the pod had `train=slow`. No pod matched, so the Service had no endpoints."
+    fix:
+      it: "Appena label e selector coincidono, il pod entra tra gli endpoint del Service. Il pod non si riavvia: cambiano solo i suoi metadati."
+      en: "As soon as label and selector match, the pod joins the endpoints of the Service. The pod does not restart: only its metadata changes."
+    command: "kubectl get pods --show-labels"
+  solution: solution.sh
+  docs: https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/

@@ -1,0 +1,71 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: treasury
+spec:
+  selector:
+    app: treasury
+  ports:
+    - port: 80
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: treasury
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: treasury
+  template:
+    metadata:
+      labels:
+        app: treasury
+        kubesouls.io/guarded: "true"
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 2
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: ${WORKLOAD_IMAGE}
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: MESSAGE
+              value: "one bag of coins"
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            periodSeconds: 2
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests: { cpu: 25m, memory: 32Mi }
+            limits: { cpu: 100m, memory: 64Mi }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: treasury
+spec:
+  podSelector:
+    matchLabels:
+      app: treasury
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              role: tax-collector
+      ports:
+        - protocol: TCP
+          port: 8080

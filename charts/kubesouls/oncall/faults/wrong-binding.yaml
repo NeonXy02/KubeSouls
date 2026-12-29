@@ -1,0 +1,58 @@
+apiVersion: kubesouls/v1
+kind: Fault
+id: wrong-binding
+stage: access
+area: security
+conflicts:
+  - with: missing-service-account
+    because:
+      it: "Entrambi cambiano il ServiceAccount del pod."
+      en: "Both change the ServiceAccount of the pod."
+inject:
+  objects: |
+    apiVersion: v1
+    kind: ServiceAccount
+    metadata:
+      name: ${APP}
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata:
+      name: ${APP}-reader
+    rules:
+      - apiGroups: [""]
+        resources: [pods]
+        verbs: [get, list]
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata:
+      name: ${APP}-reads-pods
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: Role
+      name: ${APP}-reader
+    subjects:
+      - kind: ServiceAccount
+        name: ${APP}-intern
+  deployment:
+    - { op: add, path: "/spec/template/spec/serviceAccountName", value: "${APP}" }
+checks:
+  - { type: accessAllowed, serviceAccount: "${APP}", verb: list, resource: pods, allowed: true }
+  - { type: accessAllowed, serviceAccount: "${APP}", verb: delete, resource: pods, allowed: false }
+solve: |
+  kubectl patch rolebinding ${APP}-reads-pods --type=json -p '[{"op": "replace", "path": "/subjects/0/name", "value": "${APP}"}]'
+hints:
+  - it: "Il permesso di cui `${APP}` ha bisogno esiste già. L'ha ricevuto un altro."
+    en: "The permission that `${APP}` needs already exists. Someone else got it."
+  - it: "Guarda il soggetto del RoleBinding `${APP}-reads-pods`."
+    en: "Look at the subject of the RoleBinding `${APP}-reads-pods`."
+debrief:
+  cause:
+    it: "Il RoleBinding dava il ruolo al ServiceAccount `${APP}-intern` invece che a `${APP}`."
+    en: "The RoleBinding gave the role to the ServiceAccount `${APP}-intern` instead of `${APP}`."
+  fix:
+    it: "Un Role descrive un permesso, il RoleBinding dice a chi spetta. Kubernetes accetta anche un soggetto che non esiste."
+    en: "A Role describes a permission, the RoleBinding says who gets it. Kubernetes also accepts a subject that does not exist."
+  command: "kubectl describe rolebinding NAME"
+docs: https://kubernetes.io/docs/reference/access-authn-authz/rbac/

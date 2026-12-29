@@ -1,0 +1,43 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tram
+  annotations:
+    kubernetes.io/change-cause: "release 2: tiny fix, what could go wrong"
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: tram
+  template:
+    metadata:
+      labels:
+        app: tram
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 2
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: ${WORKLOAD_REPO}:${WORKLOAD_TAG}-friday
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: MESSAGE
+              value: "tram, release 2"
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            periodSeconds: 2
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests: { cpu: 25m, memory: 32Mi }
+            limits: { cpu: 100m, memory: 64Mi }

@@ -1,0 +1,34 @@
+apiVersion: kubesouls/v1
+kind: Fault
+id: wrong-mount
+stage: crash
+area: config
+inject:
+  objects: |
+    apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: ${APP}-menu
+    data:
+      menu.txt: |
+        soup of the day: stack trace
+  deployment:
+    - { op: add, path: "/spec/template/spec/containers/0/env/-", value: { name: "REQUIRE_FILE", value: "/etc/menu/menu.txt" } }
+    - { op: add, path: "/spec/template/spec/containers/0/volumeMounts", value: [{ name: menu, mountPath: "/etc/menus" }] }
+    - { op: add, path: "/spec/template/spec/volumes", value: [{ name: menu, configMap: { name: "${APP}-menu" } }] }
+solve: |
+  kubectl patch deployment ${APP} --type=json -p '[{"op": "replace", "path": "/spec/template/spec/containers/0/volumeMounts/0/mountPath", "value": "/etc/menu"}]'
+hints:
+  - it: "`${APP}` cerca un file che esiste, ma nel posto sbagliato."
+    en: "`${APP}` looks for a file that exists, but in the wrong place."
+  - it: "Confronta il percorso nei log di `${APP}` con il `mountPath` del volume."
+    en: "Compare the path in the logs of `${APP}` with the `mountPath` of the volume."
+debrief:
+  cause:
+    it: "Il ConfigMap era montato in `/etc/menus`, mentre il programma legge `/etc/menu/menu.txt`."
+    en: "The ConfigMap was mounted on `/etc/menus`, while the program reads `/etc/menu/menu.txt`."
+  fix:
+    it: "Ogni chiave del ConfigMap diventa un file dentro `mountPath`. Percorso e nome della chiave devono formare quello atteso."
+    en: "Each key of the ConfigMap becomes a file inside `mountPath`. Path and key together must form the expected one."
+  command: "kubectl logs deployment/NAME"
+docs: https://kubernetes.io/docs/concepts/storage/volumes/#configmap

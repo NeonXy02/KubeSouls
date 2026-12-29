@@ -1,0 +1,80 @@
+# Arena: traffic only inside the namespace, plus DNS. No Internet, no other
+# namespaces, no cloud metadata address. The game server may come in, to check
+# services and because the toolbox shares its namespace.
+#
+# Two policies and not one: with both directions in the same policy, the
+# controller of k3s applies the egress rules to incoming traffic too, and then
+# no mission can close a pod to its neighbours. The egress keeps the old name:
+# during an upgrade the guard of the installed version refuses it any other.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kubesouls-ingress
+  namespace: {{ .Values.namespaces.arena }}
+  labels:
+    {{- include "kubesouls.labels" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.namespaces.system }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kubesouls-base
+  namespace: {{ .Values.namespaces.arena }}
+  labels:
+    {{- include "kubesouls.labels" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector: {}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+---
+# Pods of the arena talk to each other. NetworkPolicies only add permissions,
+# so a mission about them labels its pods with kubesouls.io/guarded, which
+# leaves the decision to its own policies.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kubesouls-internal
+  namespace: {{ .Values.namespaces.arena }}
+  labels:
+    {{- include "kubesouls.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: kubesouls.io/guarded, operator: DoesNotExist }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {}
+---
+# Nothing needs to connect to the toolbox: exec goes through the kubelet.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: toolbox
+  namespace: {{ .Values.namespaces.system }}
+  labels:
+    {{- include "kubesouls.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: toolbox
+  policyTypes: [Ingress]

@@ -1,0 +1,40 @@
+apiVersion: kubesouls/v1
+kind: Mission
+metadata:
+  id: w5-m4-nobody-leaves
+  world: 5
+spec:
+  mode: live
+  difficulty: 3
+  skills: [disruption-budgets]
+  estimatedMinutes: 7
+  budget:
+    limits: { cpu: 300m, memory: 192Mi }
+  title:
+    it: "Da qui non esce nessuno"
+    en: "Nobody Leaves"
+  briefing:
+    it: "Per riparare il tetto bisogna spostare i `wardens`, uno alla volta. Il regolamento però vieta a chiunque di allontanarsi, e i lavori sono fermi da settimane. Permetti di spostarne uno, ma lasciane sempre almeno uno di guardia."
+    en: "To repair the roof the `wardens` must be moved, one at a time. The rules forbid anyone to step away, though, and the works have been stuck for weeks. Let one of them move, but always keep at least one on duty."
+  setup: [manifests/wardens.yaml]
+  checks:
+    - { type: disruptionsAllowed, pdb: wardens, min: 1 }
+    - { type: endpointsReady, service: wardens, min: 2 }
+  stableForSeconds: 3
+  hints:
+    - it: "Il regolamento è una risorsa del namespace, e parla di interruzioni volontarie."
+      en: "The rules are a resource of the namespace, and they are about voluntary disruptions."
+    - it: "Guarda la colonna ALLOWED DISRUPTIONS di `kubectl get pdb`."
+      en: "Look at the ALLOWED DISRUPTIONS column of `kubectl get pdb`."
+    - it: "Due copie con almeno due disponibili non lasciano margine. Cambia `minAvailable` con `kubectl edit pdb wardens`, oppure aggiungi una copia."
+      en: "Two copies with at least two available leave no room. Change `minAvailable` with `kubectl edit pdb wardens`, or add a copy."
+  debrief:
+    cause:
+      it: "Il PodDisruptionBudget pretendeva 2 guardie disponibili su 2. Nessuna si poteva spostare, quindi ogni manutenzione dei nodi restava bloccata."
+      en: "The PodDisruptionBudget demanded 2 available wardens out of 2. None could be moved, so any maintenance of the nodes was stuck."
+    fix:
+      it: "Un PDB protegge dalle interruzioni volontarie, come lo svuotamento di un nodo. Deve lasciare almeno un margine, altrimenti protegge anche dagli aggiornamenti."
+      en: "A PDB protects from voluntary disruptions, such as draining a node. It must leave some room, or it protects you from upgrades too."
+    command: "kubectl get pdb"
+  solution: solution.sh
+  docs: https://kubernetes.io/docs/concepts/workloads/pods/disruptions/

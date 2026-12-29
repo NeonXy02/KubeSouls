@@ -1,0 +1,25 @@
+apiVersion: kubesouls/v1
+kind: Fault
+id: wrong-tag
+stage: start
+area: delivery
+inject:
+  deployment:
+    - { op: replace, path: "/spec/template/spec/containers/0/image", value: "${WORKLOAD_REPO}:${WORKLOAD_TAG}-final-v2" }
+solve: |
+  good=$(kubectl get deployment ${APP} -o jsonpath='{.metadata.annotations.kubesouls\.io/tested-image}')
+  kubectl set image deployment/${APP} app="$good"
+hints:
+  - it: "`${APP}` aspetta un pacco che nessuno ha spedito."
+    en: "`${APP}` is waiting for a parcel that nobody sent."
+  - it: "Il tag dell'immagine non esiste. Quella collaudata è scritta nelle annotazioni del Deployment `${APP}`."
+    en: "The image tag does not exist. The tested one is written in the annotations of the Deployment `${APP}`."
+debrief:
+  cause:
+    it: "Il Deployment usava un tag che non è mai stato pubblicato."
+    en: "The Deployment used a tag that was never published."
+  fix:
+    it: "Il kubelet può avviare solo un'immagine che riesce a scaricare. Con il tag giusto il pod parte."
+    en: "The kubelet can only start an image that it can pull. With the right tag the pod starts."
+  command: "kubectl set image deployment/NAME app=IMAGE"
+docs: https://kubernetes.io/docs/concepts/containers/images/

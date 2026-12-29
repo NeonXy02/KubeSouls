@@ -1,0 +1,12 @@
+KubeSouls is waking up in Pending. Use a local or test cluster, not production.
+
+1. Wait for it:
+   kubectl -n {{ .Values.namespaces.system }} rollout status deployment/kubesouls statefulset/toolbox
+
+2. Open the door (leave this running):
+   kubectl -n {{ .Values.namespaces.system }} port-forward service/kubesouls 8080:80
+
+3. Read the access token:
+   kubectl -n {{ .Values.namespaces.system }} get secret kubesouls-token -o jsonpath='{.data.token}' | base64 -d; echo
+
+4. Play: http://localhost:8080

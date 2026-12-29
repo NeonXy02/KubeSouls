@@ -1,0 +1,80 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: scrolls
+spec:
+  selector:
+    app: scrolls
+  ports:
+    - port: 80
+      targetPort: 8080
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: wax-seal
+type: Opaque
+stringData:
+  key: "open sesame"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: library
+data:
+  versus: "klaatu barada nikto"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scrolls
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: scrolls
+  template:
+    metadata:
+      labels:
+        app: scrolls
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 2
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: ${WORKLOAD_IMAGE}
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: REQUIRE_FILE
+              value: "/etc/keys/key"
+            - name: MESSAGE
+              valueFrom:
+                configMapKeyRef:
+                  name: library
+                  key: verse
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            periodSeconds: 2
+          volumeMounts:
+            - name: keys
+              mountPath: /etc/keys
+              readOnly: true
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests: { cpu: 25m, memory: 32Mi }
+            limits: { cpu: 100m, memory: 64Mi }
+      volumes:
+        - name: keys
+          secret:
+            secretName: wax-sael

@@ -1,0 +1,42 @@
+apiVersion: kubesouls/v1
+kind: Mission
+metadata:
+  id: w3-m4-closed-bridge
+  world: 3
+spec:
+  mode: live
+  requires: [networkPolicy]
+  difficulty: 3
+  skills: [network-policies, labels]
+  estimatedMinutes: 8
+  budget:
+    limits: { cpu: 400m, memory: 256Mi }
+  title:
+    it: "Il ponte chiuso"
+    en: "The Closed Bridge"
+  briefing:
+    it: "Il `tollhouse` deve ritirare le monete dal `treasury`, ma il ponte tra i due è sorvegliato e nessuno passa. Il DNS funziona, le porte sono giuste, i pod sono pronti. Fai passare il casello, e solo lui."
+    en: "The `tollhouse` must collect coins from the `treasury`, but the bridge between them is guarded and nobody gets through. The DNS works, the ports are right, the pods are ready. Let the tollhouse through, and nobody else."
+  setup: [manifests/treasury.yaml, manifests/tollhouse.yaml]
+  checks:
+    - { type: httpGet, service: tollhouse, port: 80, expectStatus: 200 }
+  simChecks:
+    - { type: policyAllows, from: app=tollhouse, to: app=treasury, port: 8080 }
+  stableForSeconds: 3
+  hints:
+    - it: "Una connessione che scade, invece di essere rifiutata, di solito incontra un muro."
+      en: "A connection that times out, instead of being refused, has usually met a wall."
+    - it: "Leggi chi può entrare con `kubectl describe networkpolicy treasury`."
+      en: "Read who may enter with `kubectl describe networkpolicy treasury`."
+    - it: "La regola riconosce i pod dalle label. Confrontala con `kubectl get pods --show-labels`, poi usa `kubectl edit networkpolicy treasury`."
+      en: "The rule recognizes pods by their labels. Compare it with `kubectl get pods --show-labels`, then use `kubectl edit networkpolicy treasury`."
+  debrief:
+    cause:
+      it: "La NetworkPolicy lasciava entrare solo i pod con `role=tax-collector`, ma il casello ha `role=toll-collector`. Tutto il resto veniva scartato in silenzio."
+      en: "The NetworkPolicy let in only pods with `role=tax-collector`, but the tollhouse has `role=toll-collector`. Everything else was silently dropped."
+    fix:
+      it: "Appena una policy seleziona un pod, passa solo ciò che una regola permette. Le policy si sommano: non esiste una regola che nega."
+      en: "As soon as a policy selects a pod, only what a rule allows gets in. Policies add up: there is no rule that denies."
+    command: "kubectl describe networkpolicy treasury"
+  solution: solution.sh
+  docs: https://kubernetes.io/docs/concepts/services-networking/network-policies/

@@ -1,0 +1,25 @@
+apiVersion: kubesouls/v1
+kind: Fault
+id: wrong-address
+stage: network
+area: networking
+database: true   # adds db.yaml
+inject:
+  deployment:
+    - { op: add, path: "/spec/template/spec/containers/0/env/-", value: { name: UPSTREAM, value: "http://${APP}-database" } }
+solve: |
+  kubectl set env deployment/${APP} UPSTREAM=http://${APP}-db
+hints:
+  - it: "`${APP}` risponde, ma solo per dire che qualcun altro non gli risponde."
+    en: "`${APP}` answers, but only to say that someone else does not answer."
+  - it: "I log di `${APP}` mostrano il nome che cerca. Confrontalo con i Service che esistono."
+    en: "The logs of `${APP}` show the name it looks for. Compare it with the Services that exist."
+debrief:
+  cause:
+    it: "La variabile `UPSTREAM` indicava `${APP}-database`, ma il Service si chiama `${APP}-db`."
+    en: "The variable `UPSTREAM` pointed to `${APP}-database`, but the Service is called `${APP}-db`."
+  fix:
+    it: "Il DNS del cluster risolve il nome di un Service solo se esiste. Il pod era sano, ma non trovava il suo database."
+    en: "The cluster DNS resolves the name of a Service only if it exists. The pod was healthy, but could not find its database."
+  command: "kubectl logs deployment/NAME"
+docs: https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/

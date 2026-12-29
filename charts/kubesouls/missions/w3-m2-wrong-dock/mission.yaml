@@ -1,0 +1,39 @@
+apiVersion: kubesouls/v1
+kind: Mission
+metadata:
+  id: w3-m2-wrong-dock
+  world: 3
+spec:
+  mode: live
+  difficulty: 2
+  skills: [services, ports]
+  estimatedMinutes: 5
+  budget:
+    limits: { cpu: 300m, memory: 192Mi }
+  title:
+    it: "Il molo sbagliato"
+    en: "The Wrong Dock"
+  briefing:
+    it: "Il `ferry` parte in orario, ha i passeggeri in lista e due barche pronte. Eppure chi sale non arriva mai: connessione rifiutata. Fai attraccare il traghetto."
+    en: "The `ferry` leaves on time, with passengers on the list and two boats ready. Yet whoever boards never arrives: connection refused. Get the ferry to dock."
+  setup: [manifests/ferry.yaml]
+  checks:
+    - { type: httpGet, service: ferry, port: 80, expectStatus: 200 }
+  stableForSeconds: 3
+  hints:
+    - it: "Gli endpoint ci sono. Il traffico arriva al pod, ma a quale porta?"
+      en: "The endpoints are there. The traffic reaches the pod, but on which port?"
+    - it: "Un Service ha due porte: `port` è la sua, `targetPort` è quella del container."
+      en: "A Service has two ports: `port` is its own, `targetPort` is that of the container."
+    - it: "I log dicono su quale porta ascolta l'applicazione. Correggi con `kubectl edit service ferry`."
+      en: "The logs say which port the application listens on. Fix it with `kubectl edit service ferry`."
+  debrief:
+    cause:
+      it: "Il Service mandava il traffico alla porta 8008 dei pod, ma l'applicazione ascolta sulla 8080. Gli endpoint risultavano pronti, perché la readiness non passa dal Service."
+      en: "The Service sent traffic to port 8008 of the pods, but the application listens on 8080. The endpoints looked ready, because readiness does not go through the Service."
+    fix:
+      it: "`targetPort` deve essere la porta su cui il processo ascolta davvero. Dare un nome alla porta del container evita di ripetere il numero."
+      en: "`targetPort` must be the port where the process really listens. Naming the port of the container saves you from repeating the number."
+    command: "kubectl describe service ferry"
+  solution: solution.sh
+  docs: https://kubernetes.io/docs/tasks/debug/debug-application/debug-service/

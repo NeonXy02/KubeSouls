@@ -1,0 +1,39 @@
+apiVersion: kubesouls/v1
+kind: Mission
+metadata:
+  id: w4-m2-wrong-key
+  world: 4
+spec:
+  mode: live
+  difficulty: 2
+  skills: [secrets, volumes]
+  estimatedMinutes: 6
+  budget:
+    limits: { cpu: 200m, memory: 128Mi }
+  title:
+    it: "La chiave d'argento"
+    en: "The Silver Key"
+  briefing:
+    it: "La `crypt` è chiusa da ieri e il guardiano aspetta la chiave, immobile. Non si lamenta, non inciampa, non scrive nemmeno un log. Fagli avere ciò che aspetta."
+    en: "The `crypt` has been closed since yesterday, and its keeper waits for the key without moving. They do not complain, do not stumble, do not write a single log line. Give them what they are waiting for."
+  setup: [manifests/crypt.yaml]
+  checks:
+    - { type: httpGet, service: crypt, port: 80, expectStatus: 200 }
+  stableForSeconds: 3
+  hints:
+    - it: "Senza container non ci sono log. Restano gli eventi."
+      en: "Without a container there are no logs. The events are still there."
+    - it: "Un volume può contenere un Secret. `kubectl describe pod` dice quale sta cercando."
+      en: "A volume can hold a Secret. `kubectl describe pod` says which one it is looking for."
+    - it: "Elenca quelli che esistono con `kubectl get secrets`, poi correggi `secretName` con `kubectl edit deployment crypt`."
+      en: "List the ones that exist with `kubectl get secrets`, then fix `secretName` with `kubectl edit deployment crypt`."
+  debrief:
+    cause:
+      it: "Il volume chiedeva il Secret `golden-key`, ma esiste solo `silver-key`. Il pod resta in `ContainerCreating` finché tutti i suoi volumi sono montati."
+      en: "The volume asked for the Secret `golden-key`, but only `silver-key` exists. The pod stays in `ContainerCreating` until all its volumes are mounted."
+    fix:
+      it: "Un Secret montato come volume diventa una cartella, con un file per ogni chiave. Attenzione: è codificato in base64, non cifrato."
+      en: "A Secret mounted as a volume becomes a directory, with one file for each key. Mind you: it is base64 encoded, not encrypted."
+    command: "kubectl get events --field-selector reason=FailedMount"
+  solution: solution.sh
+  docs: https://kubernetes.io/docs/concepts/configuration/secret/

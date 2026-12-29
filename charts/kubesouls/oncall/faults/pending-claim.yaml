@@ -1,0 +1,60 @@
+apiVersion: kubesouls/v1
+kind: Fault
+id: pending-claim
+stage: schedule
+area: storage
+requires: storageClass
+alone:
+  it: "La soluzione ferma e ricrea l'applicazione."
+  en: "The solution stops and recreates the application."
+inject:
+  objects: |
+    apiVersion: v1
+    kind: PersistentVolumeClaim
+    metadata:
+      name: ${APP}-data
+    spec:
+      accessModes: [ReadWriteOnce]
+      storageClassName: warp-drive
+      resources:
+        requests:
+          storage: 100Mi
+  deployment:
+    - { op: add, path: "/spec/template/spec/securityContext/fsGroup", value: 65532 }
+    - { op: add, path: "/spec/template/spec/containers/0/env/-", value: { name: "DATA_DIR", value: "/data" } }
+    - { op: add, path: "/spec/template/spec/containers/0/volumeMounts", value: [{ name: data, mountPath: "/data" }] }
+    - { op: add, path: "/spec/template/spec/volumes", value: [{ name: data, persistentVolumeClaim: { claimName: "${APP}-data" } }] }
+checks:
+  - { type: claimBound, claim: "${APP}-data" }
+simChecks:
+  - { type: claimBindable, claim: "${APP}-data" }
+simReplacesApp: true   # without the feature, the application cannot start
+solve: |
+  kubectl scale deployment ${APP} --replicas=0
+  kubectl delete pvc ${APP}-data
+  kubectl apply -f - <<'YAML'
+  apiVersion: v1
+  kind: PersistentVolumeClaim
+  metadata:
+    name: ${APP}-data
+  spec:
+    accessModes: [ReadWriteOnce]
+    resources:
+      requests:
+        storage: 100Mi
+  YAML
+  kubectl scale deployment ${APP} --replicas=1
+hints:
+  - it: "`${APP}` aspetta un disco che non arriva."
+    en: "`${APP}` is waiting for a disk that does not come."
+  - it: "Confronta la StorageClass del PVC `${APP}-data` con quelle che esistono. Un PVC non si può correggere: va ricreato, e prima serve che nessun pod lo usi."
+    en: "Compare the StorageClass of the PVC `${APP}-data` with the ones that exist. A PVC cannot be corrected: recreate it, after no pod uses it."
+debrief:
+  cause:
+    it: "Il PVC chiedeva una StorageClass inesistente, quindi nessuno creava il volume."
+    en: "The PVC asked for a StorageClass that does not exist, so nobody created the volume."
+  fix:
+    it: "Senza `storageClassName` il PVC usa la classe predefinita. Il campo non si può cambiare dopo la creazione, per questo serve un PVC nuovo."
+    en: "Without `storageClassName` the PVC uses the default class. The field cannot change after creation, hence the new PVC."
+  command: "kubectl get storageclass"
+docs: https://kubernetes.io/docs/concepts/storage/persistent-volumes/

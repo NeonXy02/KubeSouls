@@ -1,0 +1,27 @@
+apiVersion: kubesouls/v1
+kind: Fault
+id: zero-replicas
+stage: create
+area: compute
+alone:
+  it: "Portarlo a una copia è anche un passo di altre soluzioni."
+  en: "Scaling it to one copy is also a step of other solutions."
+inject:
+  deployment:
+    - { op: replace, path: "/spec/replicas", value: 0 }
+solve: |
+  kubectl scale deployment ${APP} --replicas=1
+hints:
+  - it: "Per `${APP}` non c'è alcun errore, ed è proprio questo il problema."
+    en: "`${APP}` shows no error at all, and that is the problem."
+  - it: "Guarda quante copie chiede il Deployment `${APP}`, non quante ne ha."
+    en: "Look at how many copies the Deployment `${APP}` asks for, not at how many it has."
+debrief:
+  cause:
+    it: "Il Deployment chiedeva zero copie."
+    en: "The Deployment asked for zero copies."
+  fix:
+    it: "Il cluster esegue ciò che è scritto. Zero copie richieste e zero presenti è uno stato perfettamente sano."
+    en: "The cluster does what is written. Zero copies wanted and zero present is a perfectly healthy state."
+  command: "kubectl scale deployment NAME --replicas=1"
+docs: https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#scaling-a-deployment

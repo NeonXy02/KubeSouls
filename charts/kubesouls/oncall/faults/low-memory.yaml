@@ -1,0 +1,25 @@
+apiVersion: kubesouls/v1
+kind: Fault
+id: low-memory
+stage: crash
+area: compute
+inject:
+  deployment:
+    - { op: add, path: "/spec/template/spec/containers/0/env/-", value: { name: "MEMORY_MIB", value: "40" } }
+    - { op: replace, path: "/spec/template/spec/containers/0/resources", value: { requests: { cpu: 25m, memory: 16Mi }, limits: { cpu: 100m, memory: 20Mi } } }
+solve: |
+  kubectl set resources deployment ${APP} --limits=cpu=100m,memory=64Mi
+hints:
+  - it: "`${APP}` esplode poco dopo il via, e nei log non trova il tempo di lamentarsi."
+    en: "`${APP}` explodes soon after the start, and has no time to complain in the logs."
+  - it: "Guarda `Last State` in `kubectl describe pod`, poi confronta il limite con ciò che i log di `${APP}` dichiarano di caricare."
+    en: "Look at `Last State` in `kubectl describe pod`, then compare the limit with what the logs of `${APP}` say they load."
+debrief:
+  cause:
+    it: "Il programma carica 40 MiB, ma il limite di memoria era 20Mi."
+    en: "The program loads 40 MiB, but the memory limit was 20Mi."
+  fix:
+    it: "Oltre il limite il kernel termina il processo, con exit code 137. Il limite deve coprire ciò che il programma usa davvero."
+    en: "Beyond the limit the kernel kills the process, with exit code 137. The limit has to cover what the program really uses."
+  command: "kubectl set resources deployment NAME --limits=memory=64Mi"
+docs: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/

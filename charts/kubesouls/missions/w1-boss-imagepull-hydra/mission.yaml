@@ -1,0 +1,48 @@
+apiVersion: kubesouls/v1
+kind: Mission
+metadata:
+  id: w1-boss-imagepull-hydra
+  world: 1
+spec:
+  mode: live
+  difficulty: 3
+  skills: [images, labels, commands, logs]
+  estimatedMinutes: 12
+  budget:
+    limits: { cpu: 300m, memory: 192Mi }
+  title:
+    it: "ImagePull Hydra"
+    en: "ImagePull Hydra"
+  briefing:
+    it: "Un'idra ha occupato i binari e ogni testa blocca un Service. Ne sistemi una e ne ricresce un'altra, con un'immagine sbagliata in un modo nuovo. Falle rispondere tutte prima che finisca l'error budget."
+    en: "A hydra has taken over the tracks, and each head blocks a Service. Fix one and another grows, with an image that is wrong in a new way. Make them all answer before the error budget runs out."
+  setup: [manifests/head-1.yaml]
+  checks:
+    - { type: httpGet, service: hydra-1, port: 80, expectStatus: 200 }
+  boss:
+    errorBudgetSeconds: 600
+    waves:
+      - setup: [manifests/head-2.yaml]
+        checks:
+          - { type: httpGet, service: hydra-2, port: 80, expectStatus: 200 }
+      - setup: [manifests/head-3.yaml]
+        checks:
+          - { type: httpGet, service: hydra-3, port: 80, expectStatus: 200 }
+  stableForSeconds: 2
+  hints:
+    - it: "Una testa che risponde è una testa con l'immagine giusta. Usala come modello per le altre."
+      en: "A head that answers is a head with the right image. Use it as the model for the others."
+    - it: "Se l'immagine è a posto e il Service tace ancora, confronta label e selector."
+      en: "If the image is fine and the Service is still silent, compare labels and selector."
+    - it: "Se un pod inciampa dopo aver scaricato l'immagine, leggi i suoi log. Certi campi richiedono `kubectl replace --force`."
+      en: "If a pod stumbles after pulling its image, read its logs. Some fields need `kubectl replace --force`."
+  debrief:
+    cause:
+      it: "Tre immagini sbagliate in tre modi: un tag con un refuso, un repository inesistente e un `:latest` che nessuno ha mai pubblicato. Due teste nascondevano anche un secondo guasto, una label e un argomento."
+      en: "Three images, wrong in three ways: a tag with a typo, a repository that does not exist, and a `:latest` that nobody ever published. Two heads also hid a second fault, a label and an argument."
+    fix:
+      it: "Un guasto può nasconderne un altro. Dopo ogni correzione guarda di nuovo lo stato, invece di dare per scontato di aver finito."
+      en: "One fault can hide another. After each fix look at the status again, instead of assuming that you are done."
+    command: "kubectl get events --sort-by=.lastTimestamp"
+  solution: solution.sh
+  docs: https://kubernetes.io/docs/tasks/debug/debug-application/debug-pods/

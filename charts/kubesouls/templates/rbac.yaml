@@ -1,0 +1,195 @@
+# No wildcards and no cluster-admin. The kinds below must match
+# "resettable" in server/internal/cluster/cluster.go.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: server
+  namespace: {{ .Values.namespaces.system }}
+  labels:
+    {{- include "kubesouls.labels" . | nindent 4 }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: player
+  namespace: {{ .Values.namespaces.system }}
+  labels:
+    {{- include "kubesouls.labels" . | nindent 4 }}
+---
+# The server opens a shell in toolbox-0, and nowhere else.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: server
+  namespace: {{ .Values.namespaces.system }}
+  labels:
+    {{- include "kubesouls.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [pods/exec]
+    resourceNames: [toolbox-0]
+    verbs: [get, create]   # WebSocket exec is a GET, SPDY exec a POST
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: server
+  namespace: {{ .Values.namespaces.system }}
+  labels:
+    {{- include "kubesouls.labels" . | nindent 4 }}
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: server }
+subjects:
+  - { kind: ServiceAccount, name: server, namespace: {{ .Values.namespaces.system }} }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: kubesouls-server
+  namespace: {{ .Values.namespaces.arena }}
+  labels:
+    {{- include "kubesouls.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [pods, services, configmaps, secrets, persistentvolumeclaims, serviceaccounts]
+    verbs: [get, list, watch, create, delete]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list, watch, create, update, delete]   # update makes a rollout history
+  - apiGroups: [apps]
+    resources: [statefulsets]
+    verbs: [get, list, watch, create, delete]
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [get, list, watch, delete]
+  - apiGroups: [batch]
+    resources: [jobs, cronjobs]
+    verbs: [get, list, watch, create, delete]
+  - apiGroups: [autoscaling]
+    resources: [horizontalpodautoscalers]
+    verbs: [get, list, watch, create, delete]
+  - apiGroups: [policy]
+    resources: [poddisruptionbudgets]
+    verbs: [get, list, watch, create, delete]
+  - apiGroups: [networking.k8s.io]
+    resources: [networkpolicies]
+    verbs: [get, list, watch, create, delete]
+  # Kubernetes lets it grant only what it holds itself: there is no "escalate"
+  # and no "bind" here.
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [roles, rolebindings]
+    verbs: [get, list, watch, create, delete]
+  - apiGroups: [discovery.k8s.io]
+    resources: [endpointslices]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [events]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [resourcequotas]
+    verbs: [get, list]
+  # To ask what a ServiceAccount of the arena may do.
+  - apiGroups: [authorization.k8s.io]
+    resources: [localsubjectaccessreviews]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kubesouls-server
+  namespace: {{ .Values.namespaces.arena }}
+  labels:
+    {{- include "kubesouls.labels" . | nindent 4 }}
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: kubesouls-server }
+subjects:
+  - { kind: ServiceAccount, name: server, namespace: {{ .Values.namespaces.system }} }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: kubesouls-player
+  namespace: {{ .Values.namespaces.arena }}
+  labels:
+    {{- include "kubesouls.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [pods, services, configmaps, secrets, persistentvolumeclaims, serviceaccounts]
+    verbs: [get, list, watch, create, update, patch, delete, deletecollection]
+  - apiGroups: [""]
+    resources: [pods/exec, pods/attach, pods/portforward]
+    verbs: [get, create]
+  - apiGroups: [""]
+    resources: [pods/log]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [pods/eviction]
+    verbs: [create]
+  - apiGroups: [apps]
+    resources: [deployments, replicasets, statefulsets]
+    verbs: [get, list, watch, create, update, patch, delete, deletecollection]
+  - apiGroups: [apps]
+    resources: [deployments/scale, replicasets/scale, statefulsets/scale]
+    verbs: [get, update, patch]
+  - apiGroups: [batch]
+    resources: [jobs, cronjobs]
+    verbs: [get, list, watch, create, update, patch, delete, deletecollection]
+  - apiGroups: [autoscaling]
+    resources: [horizontalpodautoscalers]
+    verbs: [get, list, watch, create, update, patch, delete, deletecollection]
+  - apiGroups: [policy]
+    resources: [poddisruptionbudgets]
+    verbs: [get, list, watch, create, update, patch, delete, deletecollection]
+  # guard.yaml protects the objects of the chart, and keeps the egress closed.
+  - apiGroups: [networking.k8s.io]
+    resources: [networkpolicies]
+    verbs: [get, list, watch, create, update, patch, delete, deletecollection]
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [roles, rolebindings]
+    verbs: [get, list, watch, create, update, patch, delete, deletecollection]
+  # For "kubectl auth can-i --as=system:serviceaccount:...", only with the
+  # ServiceAccounts of the arena.
+  - apiGroups: [""]
+    resources: [serviceaccounts]
+    verbs: [impersonate]
+  # Read only: the guard rails of the arena stay as they are.
+  - apiGroups: [""]
+    resources: [events, resourcequotas, limitranges]
+    verbs: [get, list, watch]
+  - apiGroups: [events.k8s.io]
+    resources: [events]
+    verbs: [get, list, watch]
+  - apiGroups: [discovery.k8s.io]
+    resources: [endpointslices]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kubesouls-player
+  namespace: {{ .Values.namespaces.arena }}
+  labels:
+    {{- include "kubesouls.labels" . | nindent 4 }}
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: kubesouls-player }
+subjects:
+  - { kind: ServiceAccount, name: player, namespace: {{ .Values.namespaces.system }} }
+---
+# The only cluster-wide permission: read the StorageClasses, for the preflight.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ .Values.namespaces.system }}-storageclass-reader
+  labels:
+    {{- include "kubesouls.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [storage.k8s.io]
+    resources: [storageclasses]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ .Values.namespaces.system }}-storageclass-reader
+  labels:
+    {{- include "kubesouls.labels" . | nindent 4 }}
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: {{ .Values.namespaces.system }}-storageclass-reader }
+subjects:
+  - { kind: ServiceAccount, name: server, namespace: {{ .Values.namespaces.system }} }

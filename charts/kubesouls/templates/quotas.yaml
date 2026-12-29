@@ -1,0 +1,28 @@
+{{- $quotas := .Files.Get "files/quotas.yaml" | fromYaml }}
+{{- range $scope := list "system" "arena" }}
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: kubesouls-base
+  namespace: {{ index $.Values.namespaces $scope }}
+  labels:
+    {{- include "kubesouls.labels" $ | nindent 4 }}
+spec:
+  hard:
+    {{- toYaml (index $quotas $scope) | nindent 4 }}
+{{- end }}
+---
+# Without defaults the quota would refuse a plain "kubectl run".
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: kubesouls-base
+  namespace: {{ .Values.namespaces.arena }}
+  labels:
+    {{- include "kubesouls.labels" . | nindent 4 }}
+spec:
+  limits:
+    - type: Container
+      defaultRequest: { cpu: 25m, memory: 32Mi }
+      default: { cpu: 100m, memory: 64Mi }

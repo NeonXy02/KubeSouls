@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The colors of vi, for bat. In #NN000000 the first two digits are one of the 16 colors of the terminal. -->
+<plist version="1.0">
+<dict>
+  <key>name</key><string>kubesouls</string>
+  <key>settings</key>
+  <array>
+    <dict><key>settings</key><dict><key>foreground</key><string>#00000001</string></dict></dict>
+    <dict><key>scope</key><string>comment</string><key>settings</key><dict><key>foreground</key><string>#08000000</string></dict></dict>
+    <dict><key>scope</key><string>string</string><key>settings</key><dict><key>foreground</key><string>#0a000000</string></dict></dict>
+    <dict><key>scope</key><string>constant</string><key>settings</key><dict><key>foreground</key><string>#0d000000</string></dict></dict>
+    <dict><key>scope</key><string>keyword, storage</string><key>settings</key><dict><key>foreground</key><string>#0b000000</string></dict></dict>
+    <dict><key>scope</key><string>entity.name.tag, meta.mapping.key string, support.type.property-name</string><key>settings</key><dict><key>foreground</key><string>#0e000000</string><key>fontStyle</key><string>bold</string></dict></dict>
+    <dict><key>scope</key><string>punctuation.definition.block.sequence.item</string><key>settings</key><dict><key>foreground</key><string>#0b000000</string></dict></dict>
+  </array>
+</dict>
+</plist>

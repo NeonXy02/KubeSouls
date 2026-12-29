@@ -1,0 +1,52 @@
+apiVersion: kubesouls/v1
+kind: Mission
+metadata:
+  id: w4-boss-stateful-lich
+  world: 4
+spec:
+  mode: live
+  requires: [storageClass]
+  difficulty: 4
+  skills: [statefulsets, persistent-volumes, configmaps, secrets, jobs]
+  estimatedMinutes: 14
+  budget:
+    limits: { cpu: 500m, memory: 320Mi }
+  title:
+    it: "The Stateful Lich"
+    en: "The Stateful Lich"
+  briefing:
+    it: "Il Lich è tornato, e si aggrappa a un volume che apparteneva alla sua vita precedente. Dietro di lui ci sono pergamene illeggibili e un esorcismo mai concluso. Liberati di tutti e tre prima che finisca l'error budget."
+    en: "The Lich is back, clinging to a volume from its previous life. Behind it lie scrolls that nobody can read and an exorcism that was never finished. Deal with all three before the error budget runs out."
+  setup: [manifests/lich.yaml]
+  checks:
+    - { type: claimBound, claim: soul-lich-0 }
+    - { type: httpGet, service: lich, port: 80, expectStatus: 200 }
+  simChecks:
+    - { type: claimBindable, claim: soul-lich-0 }
+  boss:
+    errorBudgetSeconds: 780
+    waves:
+      - setup: [manifests/scrolls.yaml]
+        checks:
+          - { type: httpGet, service: scrolls, port: 80, expectStatus: 200 }
+      - setup: [manifests/exorcism.yaml]
+        checks:
+          - { type: jobComplete, selector: app=exorcism }
+  stableForSeconds: 3
+  hints:
+    - it: "Il modello dello StatefulSet è sano. È il volume a venire dal passato."
+      en: "The template of the StatefulSet is healthy. It is the volume that comes from the past."
+    - it: "Un PVC in uso resta in `Terminating` finché un pod lo tiene. Elimina il PVC, poi il pod: lo StatefulSet ricrea entrambi."
+      en: "A PVC in use stays in `Terminating` while a pod holds it. Delete the PVC, then the pod: the StatefulSet makes both again."
+    - it: "Le pergamene hanno due riferimenti rotti, e il secondo si vede solo dopo il primo. L'esorcismo sbaglia sia il comando sia il tempo."
+      en: "The scrolls have two broken references, and the second shows only after the first. The exorcism has both the wrong command and the wrong time."
+  debrief:
+    cause:
+      it: "Un PVC di una vita precedente, con una StorageClass inesistente, aveva già il nome che lo StatefulSet cercava. Poi un Secret e una chiave con il nome sbagliato, e un Job con comando e scadenza errati."
+      en: "A PVC from a previous life, with a StorageClass that does not exist, already had the name that the StatefulSet wanted. Then a Secret and a key with the wrong names, and a Job with a wrong command and deadline."
+    fix:
+      it: "Lo StatefulSet riusa i PVC che trova con il nome giusto, compresi quelli rotti. La protezione `pvc-protection` impedisce di perdere un volume mentre un pod lo usa."
+      en: "A StatefulSet reuses the PVCs that it finds under the right name, broken ones included. The `pvc-protection` finalizer keeps you from losing a volume while a pod uses it."
+    command: "kubectl delete pvc soul-lich-0 --wait=false"
+  solution: solution.sh
+  docs: https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/

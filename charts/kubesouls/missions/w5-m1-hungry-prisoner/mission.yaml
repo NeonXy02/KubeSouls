@@ -1,0 +1,39 @@
+apiVersion: kubesouls/v1
+kind: Mission
+metadata:
+  id: w5-m1-hungry-prisoner
+  world: 5
+spec:
+  mode: live
+  difficulty: 2
+  skills: [resources, oom]
+  estimatedMinutes: 6
+  budget:
+    limits: { cpu: 200m, memory: 128Mi }
+  title:
+    it: "Il prigioniero affamato"
+    en: "The Hungry Prisoner"
+  briefing:
+    it: "Il `cook` della prigione apre la dispensa, si riempie le braccia e sparisce in una nuvola di coriandoli. Poi torna, e lo rifà. Fagli finire almeno un pranzo."
+    en: "The `cook` of the prison opens the pantry, fills both arms and vanishes in a cloud of confetti. Then comes back, and does it again. Let them finish at least one lunch."
+  setup: [manifests/cook.yaml]
+  checks:
+    - { type: httpGet, service: cook, port: 80, expectStatus: 200 }
+  stableForSeconds: 3
+  hints:
+    - it: "Il container non sbaglia: qualcuno lo ferma dall'esterno. Cerca il motivo dell'ultima uscita."
+      en: "The container makes no mistake: someone stops it from outside. Look for the reason of its last exit."
+    - it: "Confronta la memoria che chiede nei log con il suo limite, in `kubectl describe pod`."
+      en: "Compare the memory it asks for in the logs with its limit, in `kubectl describe pod`."
+    - it: "Alza il limite con `kubectl set resources deployment cook --limits=memory=...`, senza esagerare."
+      en: "Raise the limit with `kubectl set resources deployment cook --limits=memory=...`, without overdoing it."
+  debrief:
+    cause:
+      it: "L'applicazione carica 40 MiB, ma il limite era 24 MiB. Il kernel l'ha terminata: `OOMKilled`, codice di uscita 137."
+      en: "The application loads 40 MiB, but the limit was 24 MiB. The kernel killed it: `OOMKilled`, exit code 137."
+    fix:
+      it: "La memoria non si può rallentare come la CPU: chi supera il limite viene terminato. Il limite va scelto sui consumi reali, con un margine."
+      en: "Memory cannot be slowed down like CPU: whoever goes over the limit is killed. Choose the limit from real usage, with some headroom."
+    command: "kubectl describe pod -l app=cook"
+  solution: solution.sh
+  docs: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/

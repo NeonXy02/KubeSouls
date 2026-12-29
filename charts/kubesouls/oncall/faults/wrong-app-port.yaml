@@ -1,0 +1,29 @@
+apiVersion: kubesouls/v1
+kind: Fault
+id: wrong-app-port
+stage: ready
+area: networking
+conflicts:
+  - with: wrong-target-port
+    because:
+      it: "Due errori di porta possono annullarsi a vicenda."
+      en: "Two port mistakes can cancel each other."
+inject:
+  deployment:
+    - { op: add, path: "/spec/template/spec/containers/0/env/-", value: { name: PORT, value: "9090" } }
+solve: |
+  kubectl set env deployment/${APP} PORT-
+hints:
+  - it: "`${APP}` è sveglio e risponde, ma a una porta dove nessuno bussa."
+    en: "`${APP}` is awake and answers, but at a door where nobody knocks."
+  - it: "Confronta la porta scritta nei log di `${APP}` con quella di probe e Service. Una variabile d'ambiente ha cambiato idea."
+    en: "Compare the port in the logs of `${APP}` with the one of the probe and the Service. An environment variable changed its mind."
+debrief:
+  cause:
+    it: "La variabile `PORT` spostava il programma sulla 9090, mentre probe e Service usano la 8080."
+    en: "The variable `PORT` moved the program to 9090, while the probe and the Service use 8080."
+  fix:
+    it: "Programma, probe e `targetPort` devono indicare la stessa porta. `containerPort` è solo documentazione."
+    en: "The program, the probe and `targetPort` must name the same port. `containerPort` is only documentation."
+  command: "kubectl set env deployment/NAME --list"
+docs: https://kubernetes.io/docs/concepts/services-networking/service/

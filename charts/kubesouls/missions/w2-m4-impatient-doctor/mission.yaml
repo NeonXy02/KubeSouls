@@ -1,0 +1,40 @@
+apiVersion: kubesouls/v1
+kind: Mission
+metadata:
+  id: w2-m4-impatient-doctor
+  world: 2
+spec:
+  mode: live
+  difficulty: 3
+  skills: [probes, liveness, logs]
+  estimatedMinutes: 7
+  budget:
+    limits: { cpu: 200m, memory: 128Mi }
+  title:
+    it: "Il medico impaziente"
+    en: "The Impatient Doctor"
+  briefing:
+    it: "L'`elder` del villaggio si sveglia con calma, come tutti gli anziani. Qualcuno però lo butta giù dal letto ogni pochi secondi, e lui ricomincia da capo. Lascialo arrivare in piedi."
+    en: "The village `elder` wakes up slowly, as elders do. Yet someone keeps throwing them out of bed every few seconds, and they start all over again. Let them get on their feet."
+  setup: [manifests/elder.yaml]
+  checks:
+    - { type: podsReady, selector: app=elder, min: 1 }
+    - { type: httpGet, service: elder, port: 80, expectStatus: 200 }
+  stableForSeconds: 5
+  hints:
+    - it: "Il container non cade da solo. Qualcuno lo riavvia."
+      en: "The container does not fall by itself. Someone restarts it."
+    - it: "Leggi gli eventi con `kubectl describe pod`, e nei log quanto tempo serve per avviarsi."
+      en: "Read the events with `kubectl describe pod`, and in the logs how long the start takes."
+    - it: "La `livenessProbe` va iniziata più tardi, con `initialDelaySeconds`, oppure protetta da una `startupProbe`."
+      en: "The `livenessProbe` must begin later, with `initialDelaySeconds`, or wait for a `startupProbe`."
+  debrief:
+    cause:
+      it: "L'applicazione impiega 15 secondi ad avviarsi, ma la `livenessProbe` si arrendeva dopo circa 4. Ogni riavvio ripartiva da zero, all'infinito."
+      en: "The application takes 15 seconds to start, but the `livenessProbe` gave up after about 4. Each restart began again from zero, forever."
+    fix:
+      it: "La liveness riavvia chi è bloccato, quindi deve sapere quanto dura un avvio normale. Una `startupProbe` sospende le altre finché l'applicazione è partita."
+      en: "Liveness restarts what is stuck, so it must know how long a normal start takes. A `startupProbe` holds the others back until the application is up."
+    command: "kubectl get events --field-selector reason=Unhealthy"
+  solution: solution.sh
+  docs: https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/

@@ -1,0 +1,39 @@
+apiVersion: kubesouls/v1
+kind: Mission
+metadata:
+  id: w6-m4-master-key
+  world: 6
+spec:
+  mode: live
+  difficulty: 4
+  skills: [pod-security]
+  estimatedMinutes: 8
+  budget:
+    limits: { cpu: 200m, memory: 128Mi }
+  title:
+    it: "Il passepartout"
+    en: "The Master Key"
+  briefing:
+    it: "Il `locksmith` si presenta al cancello con un passepartout che apre tutta la Cittadella. Le guardie lo rimandano indietro ogni volta, e la serratura resta rotta. Mandalo a lavorare con i soli attrezzi che gli servono."
+    en: "The `locksmith` turns up at the gate with a master key that opens the whole Citadel. The guards send them back every time, and the lock stays broken. Send them to work with only the tools they need."
+  setup: [manifests/locksmith.yaml]
+  checks:
+    - { type: httpGet, service: locksmith, port: 80, expectStatus: 200 }
+  stableForSeconds: 3
+  hints:
+    - it: "Il cluster rifiuta il pod per una regola del namespace, non per un errore."
+      en: "The cluster refuses the pod because of a rule of the namespace, not because of an error."
+    - it: "`kubectl describe replicaset -l app=locksmith` elenca tutto ciò che viola il livello `baseline`. Leggilo fino in fondo."
+      en: "`kubectl describe replicaset -l app=locksmith` lists everything that breaks the `baseline` level. Read it to the end."
+    - it: "L'applicazione serve solo pagine web. Togli `hostPID` e `privileged` con `kubectl edit deployment locksmith`."
+      en: "The application only serves web pages. Remove `hostPID` and `privileged` with `kubectl edit deployment locksmith`."
+  debrief:
+    cause:
+      it: "Il pod chiedeva un container privilegiato e la vista su tutti i processi del nodo. La Pod Security Admission del namespace, al livello `baseline`, lo ha respinto."
+      en: "The pod asked for a privileged container and a view of every process on the node. The Pod Security Admission of the namespace, at the `baseline` level, turned it away."
+    fix:
+      it: "Un container privilegiato è di fatto root sul nodo. Il Deployment viene accettato comunque: il rifiuto arriva sui pod, e si legge negli eventi del ReplicaSet."
+      en: "A privileged container is in practice root on the node. The Deployment is accepted anyway: the refusal hits the pods, and you read it in the events of the ReplicaSet."
+    command: "kubectl describe replicaset -l app=locksmith"
+  solution: solution.sh
+  docs: https://kubernetes.io/docs/concepts/security/pod-security-standards/
