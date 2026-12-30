@@ -151,7 +151,8 @@ della stessa difficoltà. Stelle e ricompense restano.
 - **Senza colore:** ogni stato ha anche un simbolo e una descrizione.
 - **Animazioni:** si fermano con un pulsante, e partono ferme se il sistema chiede
   movimento ridotto.
-- **Audio:** pochi suoni brevi, mai necessari, e un pulsante per spegnerli.
+- **Audio:** musica a 8 bit diversa per ogni luogo, passi e suoni brevi. Non servono mai
+  per giocare, e due pulsanti spengono musica e suoni separatamente.
 - **Screen reader:** obiettivi raggiunti e fine della missione vengono annunciati. Il
   terminale resta la parte più difficile.
 

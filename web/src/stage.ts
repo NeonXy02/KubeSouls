@@ -4,6 +4,7 @@ import dungeonURL from "./assets/tiny-dungeon.png";
 import townURL from "./assets/tiny-town.png";
 import { type Camp, CampScene } from "./camp";
 import { frame } from "./collectibles";
+import { footsteps } from "./sound";
 import { short, symbols } from "./symbols";
 import { calm, COLS, dungeon, FONT, type Place, ROWS, setCalm, type Sheet, TILE, TileScene, town } from "./tiles";
 import type { CollectibleId, Pod, PodState, Role } from "./types";
@@ -165,6 +166,10 @@ class MapScene extends TileScene {
   private markers: Phaser.GameObjects.GameObject[] = [];
   private hero!: Phaser.GameObjects.Image;
   private bit!: Phaser.GameObjects.Image;
+  /** The player has just come from another world, and walks in from the edge. */
+  private arriving = false;
+  /** Where the player is going. */
+  private goal = 0;
 
   constructor(private readonly onPick: (id: string) => void) {
     super("map");
@@ -193,7 +198,8 @@ class MapScene extends TileScene {
     this.hero = this.add.image(0, 0, "dungeon", dungeon.hero).setScale(3.5).setDepth(10);
     this.bit = this.add.image(0, 0, "dungeon", dungeon.bat).setScale(2).setDepth(10);
     this.markers = []; // a restart has destroyed the old ones
-    this.draw(false);
+    this.draw(this.arriving);
+    this.arriving = false;
   }
 
   update(time: number): void {
@@ -207,6 +213,7 @@ class MapScene extends TileScene {
 
   set(world: number, nodes: MapNode[], selected: string, party: Party): void {
     const moved = world !== this.world;
+    if (moved) this.arriving = this.selected !== "";
     const walk = !moved && this.selected !== "" && selected !== this.selected;
     this.world = world;
     this.nodes = nodes;
@@ -234,15 +241,21 @@ class MapScene extends TileScene {
     if (pet) this.bit.setTexture("collectibles", frame(pet)).setScale(2.5);
     else this.bit.setTexture("dungeon", dungeon.bat).setScale(2);
     this.bit.setVisible(bit);
+    // News from the cluster do not stop a walk.
+    if (!walk && !calm && this.goal === x && this.tweens.isTweening(this.hero)) return;
+    this.goal = x;
     this.tweens.killTweensOf(this.hero);
     this.hero.setAngle(0);
     if (!walk || calm) {
       this.hero.setPosition(x, y);
       return;
     }
+    if (this.arriving) this.hero.setPosition(x < 480 ? -30 : 990, y);
     this.hero.setFlipX(x < this.hero.x);
-    this.tweens.add({ targets: this.hero, x, y, duration: Math.abs(x - this.hero.x) * 3 + 50 });
-    this.tweens.add({ targets: this.hero, angle: { from: -6, to: 6 }, duration: 120, yoyo: true, repeat: 2, onComplete: () => this.hero.setAngle(0) });
+    const duration = Math.abs(x - this.hero.x) * 3 + 50;
+    const steps = footsteps(look(this.world).road);
+    this.tweens.add({ targets: this.hero, x, y, duration, onUpdate: () => steps(this.hero.x, this.hero.y) });
+    this.tweens.add({ targets: this.hero, angle: { from: -6, to: 6 }, duration: 120, yoyo: true, repeat: Math.floor(duration / 240), onComplete: () => this.hero.setAngle(0) });
   }
 }
 

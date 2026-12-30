@@ -1,6 +1,7 @@
 import * as Phaser from "phaser";
 import logoSVG from "./assets/logo.svg?raw";
 import { frame } from "./collectibles";
+import { footsteps } from "./sound";
 import { calm, dungeon, FONT, type TileScene } from "./tiles";
 import type { CollectibleId, Look, Role, Side } from "./types";
 
@@ -123,7 +124,8 @@ export class Walker {
     }
     const duration = far * 4;
     this.scene.tweens.add({ targets: this.hero, angle: { from: -7, to: 7 }, duration: 130, yoyo: true, repeat: Math.floor(duration / 260), onComplete: () => this.hero.setAngle(0) });
-    this.scene.tweens.add({ targets: this.box, x, y, duration, onComplete: done });
+    const steps = footsteps("dirt", 44);
+    this.scene.tweens.add({ targets: this.box, x, y, duration, onUpdate: () => steps(this.box.x, this.box.y), onComplete: done });
   }
 
   leave(x: number, y: number): void {

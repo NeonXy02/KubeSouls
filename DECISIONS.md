@@ -113,7 +113,15 @@
 ## Rifinitura
 
 - **Suoni creati dal browser.** Suoni brevi con la Web Audio API, senza file e senza
-  licenze in più. Niente musica: chi gioca sta leggendo dei log.
+  licenze in più.
+- **Musica composta per il gioco, come note nel codice.** Otto brani originali: i sei
+  mondi, il falò della co-op e i boss. La suona il browser, quindi niente file audio.
+- **In missione resta solo l'accompagnamento, più piano.** Chi gioca sta leggendo dei log.
+  La melodia torna sulla mappa. Con i boss invece c'è un brano dedicato.
+- **La musica tace quando la pagina è nascosta**, e chi aveva già spento l'audio non la
+  sente partire: deve accenderla.
+- **I passi seguono la distanza percorsa.** Senza animazioni il personaggio non cammina,
+  quindi non si sentono.
 - **Audio acceso all'inizio, ma sottovoce.** Il browser lo permette solo dopo il primo
   clic o tasto. Ogni suono accompagna qualcosa che la pagina mostra già.
 - **Annunci essenziali per gli screen reader.** Obiettivi, fine della missione, avvisi e

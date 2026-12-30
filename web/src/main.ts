@@ -8,6 +8,7 @@ import { currentLang, type Key, pick, t, toggleLang } from "./i18n";
 import { flag, type Icon, icon, logo, trophyTile, upgradeIcon, upgradeTile } from "./icons";
 import { isCalm, toggleCalm } from "./motion";
 import type { MapNode, NodeState, Stage } from "./stage";
+import { hasMusic, listen, toggleMusic } from "./music";
 import { createOnCall } from "./oncall";
 import { isMuted, play, toggleMute } from "./sound";
 import { applySkin, currentSkin, isSkin, wearSkin } from "./skin";
@@ -140,7 +141,7 @@ function choose(id: string): void {
 
 function drawHeader(s: State): void {
   const p = s.profile;
-  region(el.header, [currentLang(), p.rank, p.nextRankXp, isCalm(), isMuted()], () => {
+  region(el.header, [currentLang(), p.rank, p.nextRankXp, isCalm(), isMuted(), hasMusic()], () => {
     const stat = (name: string, label: Key, picture: Icon, ...value: (HTMLElement | string)[]) =>
       h("div", { class: `stat ${name}`, "data-stat": name }, icon(picture), h("span", {}, t(label)), h("strong", {}, ...value));
     const toggle = (name: string, picture: Element, label: Key, click: () => void, lang: string | false = false) =>
@@ -170,6 +171,7 @@ function drawHeader(s: State): void {
           toggleCalm();
           applyMotion();
         }),
+        toggle("music", icon("music"), hasMusic() ? "music.on" : "music.off", toggleMusic),
         toggle("sound", icon(isMuted() ? "volume-x" : "volume-3"), isMuted() ? "sound.off" : "sound.on", toggleMute),
         toggle("lang", flag(other), "lang.switch", toggleLang, other),
       ),
@@ -716,14 +718,17 @@ function drawStage(s: State): void {
     // A shift takes place in one of the six worlds, always the same for its code.
     const world = code ? 1 + ([...code].reduce((n, c) => n + c.charCodeAt(0), 0) % worlds.length) : (current(s)?.world ?? 1);
     const total = m.goals.length + m.hidden;
+    listen(current(s)?.boss ? "boss" : { world, busy: s.mission.phase === "active" });
     stage.showArena(world, s.world.pods, m.budget === undefined || s.shift || m.coop ? null : { total, alive: total - m.checks.filter(Boolean).length }, coop.duo(s));
     return;
   }
   if (tab === "coop") {
+    listen("camp");
     stage.showCamp(coop.camp(s));
     return;
   }
   const world = missions.find((x) => x.id === selected)?.world ?? 1;
+  listen({ world, busy: false });
   const nodes: MapNode[] = missions.filter((m) => m.world === world).map((m) => ({ id: m.id, state: nodeState(s, m), boss: m.boss }));
   const owned = s.profile.collection;
   stage.showMap(world, nodes, selected, { hero: worn("hero", owned), pet: worn("pet", owned), bit: owns("sidecar-bit") });

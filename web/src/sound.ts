@@ -34,11 +34,19 @@ export function toggleMute(): void {
   if (!isMuted()) play("good");
 }
 
+/** The only audio context of the page. The music shares it. */
+export const audio = (): AudioContext => (context ??= new AudioContext());
+
+/** A browser allows sounds only after the first click or key. */
+function ready(): AudioContext | null {
+  if (isMuted() || !navigator.userActivation?.hasBeenActive) return null;
+  void audio().resume();
+  return audio();
+}
+
 export function play(name: Sound): void {
-  // A browser allows sounds only after the first click or key.
-  if (isMuted() || !navigator.userActivation?.hasBeenActive) return;
-  context ??= new AudioContext();
-  void context.resume();
+  const context = ready();
+  if (!context) return;
   for (const [at, hertz, length] of sounds[name] as Note[]) {
     const from = context.currentTime + at;
     const tone = context.createOscillator();
@@ -51,4 +59,49 @@ export function play(name: Sound): void {
     tone.start(from);
     tone.stop(from + length);
   }
+}
+
+export type Ground = "dirt" | "sand";
+
+let noise: AudioBuffer | null = null;
+let left = false;
+
+/** One step: a short puff of noise, a little different for each foot. */
+export function step(ground: Ground): void {
+  const context = ready();
+  if (!context) return;
+  if (!noise) {
+    noise = context.createBuffer(1, context.sampleRate * 0.12, context.sampleRate);
+    const data = noise.getChannelData(0);
+    // The same value for a few samples: the coarse noise of an old console.
+    for (let i = 0; i < data.length; i++) data[i] = i % 6 ? data[i - 1]! : Math.random() * 2 - 1;
+  }
+  left = !left;
+  const from = context.currentTime;
+  const puff = context.createBufferSource();
+  const tone = context.createBiquadFilter();
+  const volume = context.createGain();
+  puff.buffer = noise;
+  puff.playbackRate.value = left ? 1 : 0.86;
+  tone.type = "bandpass";
+  tone.Q.value = 0.8;
+  tone.frequency.value = (ground === "dirt" ? 420 : 1100) * (left ? 1 : 0.88);
+  volume.gain.setValueAtTime(ground === "dirt" ? 0.16 : 0.1, from);
+  volume.gain.exponentialRampToValueAtTime(0.0001, from + (ground === "dirt" ? 0.09 : 0.07));
+  puff.connect(tone).connect(volume).connect(context.destination);
+  puff.start(from);
+  puff.stop(from + 0.1);
+}
+
+/** Follows someone who walks, and plays a step for each stride. */
+export function footsteps(ground: Ground, stride = 52): (x: number, y: number) => void {
+  let last: [number, number] | null = null;
+  let far = stride * 0.6;
+  return (x, y) => {
+    if (last) far += Math.hypot(x - last[0], y - last[1]);
+    last = [x, y];
+    if (far < stride) return;
+    far %= stride;
+    step(ground);
+  };
 }

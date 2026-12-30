@@ -57,6 +57,7 @@ import tv from "pixelarticons/svg/tv.svg?raw";
 import undo from "pixelarticons/svg/undo.svg?raw";
 import userPlus from "pixelarticons/svg/user-plus.svg?raw";
 import users from "pixelarticons/svg/users.svg?raw";
+import music from "pixelarticons/svg/music.svg?raw";
 import volume3 from "pixelarticons/svg/volume-3.svg?raw";
 import volumeX from "pixelarticons/svg/volume-x.svg?raw";
 import warningDiamond from "pixelarticons/svg/warning-diamond.svg?raw";
@@ -129,6 +130,7 @@ const icons = {
   undo,
   "user-plus": userPlus,
   users,
+  music,
   "volume-3": volume3,
   "volume-x": volumeX,
   "warning-diamond": warningDiamond,
